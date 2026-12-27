@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proxodium</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Onest&display=swap" rel="stylesheet">
+<style>
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: #070707; color: #e6e6e6; font: 18px/1.6 Onest, Arial, sans-serif; }
+  h1, h2 { font-family: Unbounded, Arial, sans-serif; line-height: 1.2; }
+  nav { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 20px; padding: 14px 24px; background: #000c; z-index: 1; }
+  nav a { color: #fff; text-decoration: none; }
+  nav a:hover, nav a:focus { color: #ff4a4d; }
+  header {
+    min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; padding: 60px 20px; box-sizing: border-box; text-shadow: 0 2px 12px #000;
+    background: repeating-linear-gradient(135deg, #050505 0 140px, #5f5f5f 140px 190px, #a40507 190px 346px, #5f5f5f 346px 396px);
+    background-size: 560px 560px; animation: move 12s linear infinite;
+  }
+  @keyframes move { to { background-position: 560px 560px; } }
+  .star { font-size: 140px; line-height: 1; animation: spin 20s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  h1 { font-size: clamp(32px, 7vw, 72px); margin: 20px 0 0; }
+  section { max-width: 700px; margin: 0 auto; padding: 100px 20px; }
+  section h2 { border-left: 10px solid #a40507; padding-left: 16px; }
+  .reveal { opacity: 0; transform: translateY(40px); transition: opacity .8s, transform .8s; }
+  .reveal.show { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    header, .star { animation: none; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+<nav><a href="#top">Главная</a><a href="#projects">Проекты</a><a href="#history">История</a><a href="#team">Команда</a><a href="#faq">Вопросы</a></nav>
+
+<header id="top">
+  <div class="star">★</div>
+  <h1>Welcome to Proxodium</h1>
+  <p>Этот сайт это сборник информации нашей «организации»</p>
+</header>
+
+<section id="projects" class="reveal">
+  <h2>Наши проекты</h2>
+  <p>Мы занимаемся развитием главных проектов. Главные это те, которые мы ещё не забросили…</p>
+  <p>Проект 1: название и описание</p>
+  <p>Проект 2: название и описание</p>
+</section>
+<section id="history" class="reveal">
+  <h2>История</h2>
+  <p>Напишите здесь, как всё началось.</p>
+</section>
+<section id="team" class="reveal">
+  <h2>Команда</h2>
+  <p>Имя: чем занимается</p>
+</section>
+<section id="faq" class="reveal">
+  <h2>Часто задаваемые вопросы</h2>
+  <p><b>Вопрос?</b><br>Ответ.</p>
+</section>
+
+<script>
+  const io = new IntersectionObserver(list => list.forEach(e => {
+    if (e.isIntersecting) e.target.classList.add('show');
+  }), { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+</body>
+</html>
