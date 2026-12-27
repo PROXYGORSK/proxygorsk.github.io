@@ -49,6 +49,11 @@ button.btn{font:inherit;color:#fff;border:0;cursor:pointer}
 body{padding-bottom:70px}
 @media(max-width:760px){nav{flex-wrap:nowrap;overflow-x:auto;gap:20px;padding:12px 16px;white-space:nowrap}nav b{margin-right:0}#mbtn{font-size:15px;padding:6px 12px;right:10px;bottom:10px}}
 form input,form textarea,form select{font:inherit;padding:8px;margin:4px;background:#18181a;color:#fff;border:2px solid #a40507;max-width:90%}textarea{width:90%;min-height:100px}[hidden]{display:none!important}
+.page.on{animation:pagein .7s ease}
+@keyframes pagein{from{opacity:0;translate:0 24px;filter:blur(6px)}}
+html{scroll-behavior:smooth} nav a{transition:border-color .3s} .btn{transition:background .3s}
+.page .r{translate:0 30px;scale:1}.page .r.show{translate:0 0}
+@media(prefers-reduced-motion:reduce){.page .r{translate:0 0}html{scroll-behavior:auto}}
 </style></head><body>
 <video id="bg" src="bg.mp4" autoplay muted loop playsinline></video>
 <nav><b>Proxystrovie</b><a href="#home">Главная страница</a><a href="#history">История</a><a href="#chronicle">Хроника</a><a href="#team">Команда</a><a href="#faq">Часто задаваемые вопросы</a><a href="#streamer">Тот самый</a><a href="#passport">Паспорт</a><a href="#archive">Архив</a><a href="#news">Газета</a><a href="#gallery">Галерея</a><a href="#account">Кабинет</a><span id="clock"></span></nav>
@@ -100,7 +105,8 @@ form input,form textarea,form select{font:inherit;padding:8px;margin:4px;backgro
 <script>
 const io=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('show',e.isIntersecting)));
 document.querySelectorAll('.r').forEach(e=>io.observe(e));
-function go(){const id=['history','chronicle','team','faq','streamer','passport','archive','news','gallery','account'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+function go(){document.startViewTransition?document.startViewTransition(swap):swap()}
+function swap(){const id=['history','chronicle','team','faq','streamer','passport','archive','news','gallery','account'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
 document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));scrollTo(0,0);const on=document.querySelector('nav a.on'),nv=on.parentElement;nv.scrollLeft=on.offsetLeft-nv.clientWidth/2+on.offsetWidth/2}
 addEventListener('hashchange',go);go();
@@ -135,4 +141,27 @@ document.querySelectorAll('#team h3').forEach(h => {
 });
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="app.js"></script>
+<style id="smooth">
+.a{opacity:0;translate:0 30px;filter:blur(5px);transition:opacity .9s ease,translate .9s ease,filter .9s ease,background .3s}
+.a.in{opacity:1;translate:0 0;filter:none}
+.page.on{animation:pg .6s ease both}
+@keyframes pg{from{opacity:0;transform:translateY(18px)}}
+nav>*{animation:nv .7s ease backwards}
+@keyframes nv{from{opacity:0;translate:0 -12px}}
+nav a{transition:border-color .35s,opacity .35s}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.4s}
+@media(prefers-reduced-motion:reduce){.a{opacity:1;translate:0 0;filter:none;transition:none}.page.on,nav>*{animation:none}}
+</style>
+<script>
+(()=>{
+document.querySelectorAll('nav>*').forEach((e,i)=>e.style.animationDelay=i*60+'ms');
+const sel='h1,h2,h3,p,figure,details,form,.card,.link,.btn,.cat,#pp,#tw,small';
+const io=new IntersectionObserver(l=>{let n=0;l.forEach(e=>{e.target.style.transitionDelay=e.isIntersecting?Math.min(n++,6)*80+'ms':'0ms';e.target.classList.toggle('in',e.isIntersecting)})});
+function scan(){document.querySelectorAll('main :is('+sel+')').forEach(e=>{
+ if(e.dataset.a||e.parentElement.closest('.card,figure,details,form,.link'))return;
+ e.dataset.a=1;e.classList.remove('r','show');e.classList.add('a');io.observe(e)})}
+document.querySelectorAll('.r').forEach(e=>e.classList.remove('r','show'));
+scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>

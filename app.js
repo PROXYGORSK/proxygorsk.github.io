@@ -5,8 +5,14 @@ const q=i=>document.getElementById(i);
 function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 function btn(t,f){const b=el('button',t,'btn');b.onclick=f;return b}
 
+function easter(y){const a=y%19,b=y/100|0,c=y%100,h=(19*a+b-(b/4|0)-((b-((b+8)/25|0)+1)/3|0)+15)%30,
+  l=(32+2*(b%4)+2*(c/4|0)-h-c%4)%7,n=h+l-7*((a+11*h+22*l)/451|0)+114;return new Date(y,(n/31|0)-1,n%31+1)}
+function holiday(now){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()),y=t.getFullYear();
+  const [d,n]=[y,y+1].flatMap(y=>[[new Date(y,0,1),'Новый год'],[new Date(y,1,14),'День святого Валентина'],[new Date(y,2,8),'8 марта'],
+    [easter(y),'Пасха'],[new Date(y,9,31),'Хэллоуин'],[new Date(y,11,25),'Рождество']]).filter(h=>h[0]>=t).sort((a,b)=>a[0]-b[0])[0];
+  const left=Math.round((d-t)/864e5);return left?`${n}: через ${left} дн.`:`Сегодня ${n}! 🎉`}
 function tick(){const d=new Date(),days=Math.max(0,Math.ceil((new Date(2039,0,1)-d)/864e5));
-  q('clock').textContent=d.toLocaleTimeString('ru-RU');
+  q('clock').textContent=d.toLocaleTimeString('ru-RU')+' | '+holiday(d);
   q('count').textContent=`Сегодня ${d.toLocaleDateString('ru-RU')}. Дней до основания Проксигорска: ${days}`}
 tick();setInterval(tick,1000);
 
@@ -58,3 +64,12 @@ on('upload',async f=>{const file=f.file.files[0],path=`${user.id}/${crypto.rando
   await run(db.storage.from('gallery').upload(path,file));
   await run(db.from('gallery').insert({path,title:f.head.value}));alert('Отправлено на модерацию')});
 load();
+
+// плавное появление всего текста при прокрутке, в том числе новых постов
+const seen=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('show',e.isIntersecting)));
+const SEL='h1,h2,h3,p,small,figure,img,details,form,.card,.btn,.link';
+function reveal(){document.querySelectorAll('.page').forEach(pg=>pg.querySelectorAll(SEL).forEach(e=>{
+  if(e.dataset.rv||e.parentElement.closest('.card,details,figure,form'))return;
+  e.dataset.rv=1;e.classList.add('r');seen.observe(e)}));
+  document.querySelectorAll('.era.r').forEach(e=>{e.classList.remove('r','show')})}
+reveal();new MutationObserver(reveal).observe(document.body,{childList:true,subtree:true});
