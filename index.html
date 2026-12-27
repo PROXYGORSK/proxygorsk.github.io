@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Proxystrovie</title><link rel="icon" href="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCAAhACMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD41qvcX1ranbNKA390cmpppPLtX2uiSHhGfpntXMQaXqmoaymnW1nPc3srYWJFLMx/w75rplTUKaqb3+5HR7BRhGdr3N2HU7OdwiS4Y9AwxmvQNH+HOoX3gi68WarqNroumJFI1rJeA5vJEAPlxgeu4AH3qzZeAPCHwiMesfFp49R12Fw8Hha3dXw6TFWW4IyAMxuCOnI6iub8QfEfxB8RbpLnWp9sVokcNtaREiKFEiSJcD+9siQE98VhF+1doK1tf+GO36lTpwk6+k7O0U/xe9rb23fkY1FFFB5BveGPh1r/AMRr46VosccaI8RuLydgkVsjSLHvcnsC611+o+OfBvwZ0ubw18Or0a/4ilhnstS8RyICsILMhW1z/CVAIPPX6Vxdrrk1l4TudMtbi4gkuJAJfLcqHj67Wx1GQpx7CuXutJtbmQyfNE56lOh/CrV5aN/Lo9b6npYXGOjD93pPv5dl2d+v3W65+oi91rUrjVZNSm1O7uZGmnluZC80jscszFjliSSSav6Nay29jI8qFWduh6gUlto1rbyCRmeVhyM8CtIsxGCeK6VKlBN/aae239feRz0YJv7TTWm39feJRRRXGcAUUUUAFFFFABRRRQB//9k=">
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Onest&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Exo+2:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#0b0b0c;color:#e8e8e8;font:18px/1.6 Onest,Arial,sans-serif}
-h1,h2,h3{font-family:Unbounded,Arial,sans-serif;line-height:1.25}
+body{margin:0;background:#0b0b0c;color:#e8e8e8;font:19px/1.6 'Exo 2',Arial,sans-serif}
+h1,h2,h3{font-weight:400;letter-spacing:.02em;font-family:'Russo One',Arial,sans-serif;line-height:1.25}
 a{color:inherit}
 nav{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px 24px;padding:14px 24px;background:#000e;border-bottom:3px solid #a40507}
 nav a{text-decoration:none;padding:2px 0;border-bottom:2px solid transparent}
 nav a:hover,nav a.on{border-color:#fff}
-nav b{margin-right:auto;font-family:Unbounded,Arial}
+nav b{margin-right:auto;font-family:'Russo One',Arial}
 .page{display:none} .page.on{display:block}
 .hero{position:relative;overflow:hidden;min-height:82vh;display:flex;align-items:center;justify-content:center;text-align:center;background:#000}
 .hero:before{content:"";position:absolute;inset:0;background:linear-gradient(145deg,transparent 58%,#5f5f5f 58% 68%,#a40507 68%);animation:wave 6s ease-in-out infinite alternate}
@@ -33,6 +33,10 @@ html{background:#000} body{background:transparent!important}
 #bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;filter:brightness(.55)}
 .hero{background:transparent} .hero:before{opacity:.75}
 .card,details{background:#18181ad9} section p,section h2,section h3{text-shadow:0 1px 6px #000}
+.r{opacity:0;translate:0 70px;scale:.92;filter:blur(8px);transition:opacity 1s,translate 1s,scale 1s,filter 1s,background .3s}
+.r.show{opacity:1;translate:0 0;scale:1;filter:none}
+.card:nth-child(even){transition-delay:.15s}
+@media(prefers-reduced-motion:reduce){.r{opacity:1;translate:0 0;scale:1;filter:none}}
 </style></head><body>
 <video id="bg" src="bg.mp4" autoplay muted loop playsinline></video>
 <nav><b>Proxystrovie</b><a href="#home">Главная страница</a><a href="#history">История</a><a href="#team">Команда</a><a href="#faq">Часто задаваемые вопросы</a></nav>
@@ -66,10 +70,11 @@ html{background:#000} body{background:transparent!important}
 <p class="r">На данный момент мы еще работаем над этой страницей, приходите позже...</p><h2 class="r">Часто задаваемые вопросы</h2><details class="r"><summary>Какой вопрос?</summary><p>Ответ на вопрос.</p></details><details class="r"><summary>Какой вопрос?</summary><p>Ответ на вопрос.</p></details><details class="r"><summary>Какой вопрос?</summary><p>Ответ на вопрос.</p></details><details class="r"><summary>Какой вопрос?</summary><p>Ответ на вопрос.</p></details>
 </section></main>
 <script>
-const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting)e.target.classList.add('show')}));
+const io=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('show',e.isIntersecting)));
 document.querySelectorAll('.r').forEach(e=>io.observe(e));
 function go(){const id=['history','team','faq'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
 document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));scrollTo(0,0)}
+if(location.hash)history.replaceState(null,'',location.pathname);
 addEventListener('hashchange',go);go();
 </script></body></html>
