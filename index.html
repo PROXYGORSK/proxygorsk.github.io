@@ -120,3 +120,8 @@ $('mbtn').onclick=()=>{const m=$('mus');if(m.paused){m.volume=.4;m.play().then((
 function stream(){const t=$('tw');if(location.hash==='#streamer'){if(!t.src)t.src='https://player.twitch.tv/?channel=proxynullx&muted=true&parent='+location.hostname}else t.removeAttribute('src')}
 addEventListener('hashchange',stream);stream();
 </script></body></html>
+<script>
+document.querySelectorAll('#team h3').forEach(h => {
+  if (h.textContent === 'PNX') h.parentElement.querySelector('img').src = 'ava.png';
+});
+</script>
