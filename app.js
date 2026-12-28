@@ -46,7 +46,7 @@ async function feed(){
   const [news,pics]=await Promise.all([get('news'),get('gallery')]);
   const del=f=>btn('Удалить',async()=>{if(!confirm('Удалить?'))return;await f();load()});
   const rows=[...news,...pics].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-  const cards=await Promise.all(rows.map(async n=>{const a=el('article','','era post');
+  const cards=await Promise.all(rows.map(async n=>{const a=el('article','','post');
     a.append(byline(n.profiles,n.created_at),el('h2',n.title));
     if(!n.path){if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(n.body));
       if(rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a}
@@ -57,6 +57,7 @@ async function feed(){
       if(n.status==='pending')a.append(btn('Одобрить',async()=>{await run(db.from('gallery').update({status:'approved'}).eq('id',n.id));load()}));
       a.append(del(async()=>{await run(db.storage.from('gallery').remove([n.path]));await run(db.from('gallery').delete().eq('id',n.id))}))}
     return a}));
+  q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${news.length||1} · Цена: бесценно`;
   q('newsList').replaceChildren(...(cards.length?cards:[el('p','Пока ничего нету.')]))}
 
 // паспорт
