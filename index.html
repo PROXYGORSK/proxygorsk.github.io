@@ -58,26 +58,37 @@ html{scroll-behavior:smooth} nav a{transition:border-color .3s} .btn{transition:
 .ava{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#a40507;display:flex;align-items:center;justify-content:center;flex:none}
 .cover{width:100%;max-height:420px;object-fit:cover}.text{overflow-wrap:anywhere}blockquote{border-left:4px solid #a40507;margin:12px 0;padding-left:14px;color:#bbb}mark{background:#a40507;color:#fff}
 .bar .btn{padding:4px 12px;margin:3px;font-size:15px}.preview{background:#111113;border:1px dashed #a40507;padding:0 14px;text-align:left;min-height:30px}
-#news section{max-width:1150px}
-.paper{margin:28px auto 0;padding:24px clamp(14px,3vw,40px);text-align:left;color:#1d1a15;background:#e9e2cf radial-gradient(ellipse at center,#f3eddc 40%,#ddd3ba);box-shadow:0 0 0 1px #a99f85,8px 8px 0 #6b6354,0 20px 60px #000;font-family:'PT Serif',Georgia,serif}
+#news section{max-width:none;padding-left:0;padding-right:0}
+.paper{margin:24px 8px 0;padding:14px clamp(8px,1.5vw,24px) 24px;text-align:left;color:#21170b;font-family:'PT Serif',Georgia,serif;background:#e8cf97 radial-gradient(ellipse at center,#f4e2b5 45%,#d9b877);box-shadow:inset 0 0 60px #8a5a2066,0 10px 40px #000}
 .paper *{text-shadow:none}
-.mast{text-align:center;border-bottom:6px double #1d1a15;margin-bottom:18px}
-.paper .mast h1{font:900 clamp(28px,7vw,76px)/1.1 'Playfair Display',Georgia,serif;margin:0 0 8px;letter-spacing:0;color:#1d1a15}
-#issue{border-top:1px solid #1d1a15;padding:5px;font-size:14px;text-transform:uppercase;letter-spacing:1px}
-#newsList{columns:3 290px;column-gap:32px;column-rule:1px solid #8d8470}
-.paper .post{break-inside:avoid;margin:0 0 20px;padding-bottom:16px;border-bottom:3px double #6b6354;background:none}
-.paper .post:first-child{column-span:all}
-.paper .post h2{font:700 25px/1.2 'Playfair Display',Georgia,serif;text-align:center;margin:10px 0;color:#1d1a15;letter-spacing:0;overflow-wrap:anywhere}
-.paper .post:first-child h2{font-size:clamp(28px,5vw,50px);font-weight:900}
-.paper .post:first-child .text{columns:2 320px;column-gap:32px;column-rule:1px solid #8d8470}
-.paper .text{text-align:justify;hyphens:auto;line-height:1.5}.paper .text p{margin:0 0 8px;color:#1d1a15}
-.paper .text>p:first-child::first-letter{float:left;font:900 52px/.9 'Playfair Display',serif;padding:4px 6px 0 0}
-.paper h3{font-family:'Playfair Display',serif;color:#1d1a15}
-.paper .cover{display:block;border:1px solid #1d1a15;filter:sepia(.45) contrast(1.05);transition:filter .4s}.paper .cover:hover{filter:none}
-.paper .who{border-bottom:1px solid #8d8470;padding-bottom:6px;margin:0;gap:8px;font-style:italic}.paper .who small{color:#5b5446}
-.paper .ava{width:36px;height:36px;color:#fff}.paper blockquote{border-color:#1d1a15;color:#3d382e;font:italic 20px 'Playfair Display',serif}
-.paper mark{background:#1d1a15;color:#f3eddc}.paper hr{border:0;border-top:1px solid #1d1a15}.paper #newsList>p{column-span:all;text-align:center;font-style:italic}
-</style><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+.mast{text-align:center;border-bottom:4px double #21170b;margin-bottom:10px}
+.paper .mast h1{font:900 clamp(28px,6vw,84px)/1.1 'Playfair Display',serif;margin:0 0 4px;color:#21170b;letter-spacing:0}
+#issue{border-block:1px solid #21170b;padding:4px;margin-bottom:3px;font:13px 'Old Standard TT',serif;text-transform:uppercase;letter-spacing:2px}
+#newsList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));grid-auto-rows:4px;column-gap:10px;grid-auto-flow:row dense;align-items:start}
+#newsList>p{grid-column:1/-1;grid-row-end:span 12;text-align:center;font-style:italic}
+.paper .post{margin:0;padding:10px 12px;border:1px solid #21170b;background:none;min-width:0;overflow-wrap:anywhere}
+.paper .post.w-2{grid-column:span 2}.paper .post.w-3{grid-column:1/-1}
+@media(max-width:620px){.paper .post.w-2{grid-column:1/-1}}
+.paper .f-double{border:6px double #21170b}.paper .f-bold{border:4px solid #21170b}.paper .f-dash{border:2px dashed #21170b}
+.paper .f-ornament{border:9px ridge #6d4a1f;outline:1px solid #21170b;outline-offset:-14px;padding:18px}
+.paper .post.f-dark h2{color:#f4e2b5}.paper .who small{color:inherit;opacity:.75}
+.paper .f-dark{background:#21170b;color:#f4e2b5}.paper .f-dark *{color:#f4e2b5}.paper .f-dark .btn{color:#fff}
+.paper .post h2{font:900 26px/1.1 'Playfair Display',serif;text-align:center;margin:6px 0;color:#21170b;letter-spacing:0;border-bottom:1px solid;padding-bottom:6px}
+.paper .t-poster h2{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:1px}
+.paper .t-old h2{font-family:'Old Standard TT',serif;font-variant:small-caps}.paper .t-italic h2{font-style:italic;font-weight:700}
+.paper .post.w-2 h2{font-size:clamp(28px,4vw,44px)}.paper .post.w-3 h2{font-size:clamp(32px,6vw,72px)}
+.paper .text{font-size:15px;line-height:1.35;text-align:justify;hyphens:auto}.paper .text p{margin:0 0 6px;color:inherit}
+.paper .w-2 .text,.paper .w-3 .text{columns:230px;column-gap:18px;column-rule:1px solid #7a6238}
+.paper .text .mid{text-align:center}.paper .text .banner{font:700 24px/1.15 'Oswald',sans-serif;text-align:center;text-transform:uppercase;border-block:3px double;padding:3px 0}
+.paper .text .boxed{border:2px solid;outline:1px solid;outline-offset:2px;padding:6px;margin:5px 3px 9px;text-align:center;font-weight:700;break-inside:avoid}
+.paper h3{font-family:'Old Standard TT',serif;text-align:center;margin:6px 0}
+.paper .cover{display:block;width:100%;border:1px solid #21170b;margin-bottom:6px;filter:sepia(.7) contrast(1.1)}.paper .cover:hover{filter:none}
+.paper .who{border-bottom:1px solid #7a6238;padding-bottom:4px;margin:0;gap:7px;font-style:italic;font-size:13px}.paper .ava{width:30px;height:30px;color:#fff}
+.paper blockquote{border-color:currentColor;color:inherit;font:italic 18px 'Playfair Display',serif;margin:6px 0;padding-left:8px}
+.paper mark{background:#21170b;color:#f4e2b5}.paper hr{border:0;border-top:1px solid}
+.paper .post>.btn{padding:3px 10px;font-size:13px;margin:4px 4px 0 0}
+.paper.preview{margin:8px 0}.bar label{display:inline-block;margin:3px 8px}
+</style><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 </head><body>
 <video id="bg" src="bg.mp4" autoplay muted loop playsinline></video>
 <nav><b>Proxystrovie</b><a href="#home">Главная страница</a><a href="#chronicle">История</a><a href="#team">Команда</a><a href="#streamer">Тот самый</a><a href="#news">Газета</a><a href="#faq">Часто задаваемые вопросы</a><a href="#account">Кабинет</a><span id="clock"></span></nav>

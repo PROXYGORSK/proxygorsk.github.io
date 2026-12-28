@@ -29,10 +29,19 @@ function img(src,cls){const i=el('img','',cls);i.src=src;return i}
 function inline(node,t){for(const p of t.split(/(\*\*[^*]+\*\*|\*[^*]+\*|==[^=]+==)/)){
   const m=p.startsWith('**')?['b',2]:p.startsWith('==')?['mark',2]:p.startsWith('*')&&p.length>2?['i',1]:null;
   node.append(m?el(m[0],p.slice(m[1],-m[1])):p)}return node}
+// оформление блока хранится первой строкой: {{рамка,шрифт,ширина}}
+const META=/^\{\{(\w*),(\w*),(\w*)\}\}\n?/;
+function dress(a,body,lead){const m=body.match(META)||[];a.classList.add('f-'+(m[1]||'thin'),'t-'+(m[2]||'serif'),'w-'+(m[3]||(lead?'3':'1')));return body.replace(META,'')}
+// кладка блоков вплотную, как на газетной полосе
+const fit=new ResizeObserver(l=>l.forEach(e=>e.target.style.gridRowEnd='span '+Math.ceil((e.target.offsetHeight+10)/4)));
 function fmt(text){const box=el('div','','text');for(const l of text.split('\n')){
   if(l.startsWith('## '))box.append(inline(el('h3'),l.slice(3)));
   else if(l.startsWith('> '))box.append(inline(el('blockquote'),l.slice(2)));
   else if(l.startsWith('- '))box.append(inline(el('p','• '),l.slice(2)));
+  else if(l.startsWith(':: '))box.append(inline(el('p','','mid'),l.slice(3)));
+  else if(l.startsWith('!! '))box.append(inline(el('p','','banner'),l.slice(3)));
+  else if(l.startsWith('[] '))box.append(inline(el('p','','boxed'),l.slice(3)));
+  else if(l==='***')box.append(el('p','❧ ✦ ☙','mid'));
   else if(l==='---')box.append(el('hr'));
   else if(l.trim())box.append(inline(el('p'),l))}return box}
 
@@ -46,9 +55,10 @@ async function feed(){
   const [news,pics]=await Promise.all([get('news'),get('gallery')]);
   const del=f=>btn('Удалить',async()=>{if(!confirm('Удалить?'))return;await f();load()});
   const rows=[...news,...pics].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-  const cards=await Promise.all(rows.map(async n=>{const a=el('article','','post');
+  const cards=await Promise.all(rows.map(async(n,i)=>{const a=el('article','','post');
+    const body=dress(a,n.body||'',i===0);
     a.append(byline(n.profiles,n.created_at),el('h2',n.title));
-    if(!n.path){if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(n.body));
+    if(!n.path){if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(body));
       if(rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a}
     const f=await run(db.storage.from('gallery').createSignedUrl(n.path,3600));
     const m=el(n.path.endsWith('.mp4')?'video':'img','','cover');m.src=f.signedUrl;m.controls=true;a.append(m);
@@ -58,7 +68,8 @@ async function feed(){
       a.append(del(async()=>{await run(db.storage.from('gallery').remove([n.path]));await run(db.from('gallery').delete().eq('id',n.id))}))}
     return a}));
   q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${news.length||1} · Цена: бесценно`;
-  q('newsList').replaceChildren(...(cards.length?cards:[el('p','Пока ничего нету.')]))}
+  q('newsList').replaceChildren(...(cards.length?cards:[el('p','Пока ничего нету.')]));
+  fit.disconnect();q('newsList').querySelectorAll('.post').forEach(a=>fit.observe(a))}
 
 // паспорт
 const cv=q('pp'),x=cv.getContext('2d');
@@ -91,13 +102,20 @@ async function load(){
   if(user&&!me)location.hash='account'}
 
 // редактор постов
+const pick=(label,name,opts)=>{const l=el('label',label+' '),o=el('select');o.name=name;for(const[v,t]of opts){const x=el('option',t);x.value=v;o.append(x)}l.append(o);return l};
+const meta=f=>`{{${f.frame.value},${f.font.value},${f.wide.value}}}\n`;
 function editor(form){
-  const area=form.querySelector('textarea'),view=el('div','','preview'),bar=el('div','','bar');
-  const show=()=>view.replaceChildren(fmt(area.value));
-  for(const[label,a,b]of[['Жирный','**','**'],['Курсив','*','*'],['Выделить','==','=='],['Заголовок','\n## ',''],['Цитата','\n> ',''],['Список','\n- ',''],['Черта','\n---\n','']]){
+  const area=form.querySelector('textarea'),view=el('div','','paper preview'),bar=el('div','','bar'),opts=el('div','','bar');
+  const show=()=>{const a=el('article','','post');dress(a,meta(form),false);
+    a.append(el('h2',form.head.value||'Заголовок'),fmt(area.value));view.replaceChildren(a)};
+  opts.append(pick('Рамка','frame',[['thin','Тонкая'],['double','Двойная'],['bold','Жирная'],['dash','Пунктир'],['ornament','Узорная'],['dark','Чёрная']]),
+    pick('Шрифт заголовка','font',[['serif','Классика'],['poster','Афиша'],['old','Старинный'],['italic','Курсивный']]),
+    pick('Ширина','wide',[['1','Колонка'],['2','Две колонки'],['3','Вся полоса']]));
+  for(const[label,a,b]of[['Жирный','**','**'],['Курсив','*','*'],['Выделить','==','=='],['Крупная строка','\n!! ',''],['Подзаголовок','\n## ',''],['По центру','\n:: ',''],['Объявление в рамке','\n[] ',''],['Цитата','\n> ',''],['Список','\n- ',''],['Черта','\n---\n',''],['Узор','\n***\n','']]){
     const k=btn(label,()=>{const s=area.selectionStart,e=area.selectionEnd;area.setRangeText(a+area.value.slice(s,e)+b,s,e);
       area.focus();area.selectionStart=s+a.length;area.selectionEnd=e+a.length;show()});k.type='button';bar.append(k)}
-  area.before(bar);area.after(el('p','Предпросмотр:'),view);area.oninput=show;form.onreset=()=>view.replaceChildren()}
+  area.before(opts,bar);area.after(el('p','Так будет в газете:'),view);
+  form.oninput=show;form.onreset=()=>setTimeout(show);show()}
 
 const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;const form=e.target,b=form.querySelector('button:not([type=button])');
   b.disabled=true;try{await f(form);form.reset();if(form.dataset.pop)form.hidden=true;await load()}finally{b.disabled=false}};
@@ -111,7 +129,7 @@ on('pass',f=>run(db.auth.signInWithPassword({email:f.email.value,password:f.pass
 on('reg',async f=>{await run(db.auth.updateUser({password:f.password.value}));await run(db.rpc('claim_nick',{n:f.nick.value}))});
 on('roles',f=>run(db.rpc('set_role',{target:f.nick.value,new_role:+f.role.value})));
 editor(q('newsForm'));
-on('newsForm',async f=>{const c=f.cover.files[0];await run(db.from('news').insert({title:f.head.value,body:f.body.value,cover:c?await put('media',c):null}))});
+on('newsForm',async f=>{const c=f.cover.files[0];await run(db.from('news').insert({title:f.head.value,body:meta(f)+f.body.value,cover:c?await put('media',c):null}))});
 on('upload',async f=>{await run(db.from('gallery').insert({path:await put('gallery',f.file.files[0]),title:f.head.value}));alert('Отправлено на модерацию')});
 load();
 // плавное появление всего текста при прокрутке, в том числе новых постов
