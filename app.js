@@ -20,51 +20,99 @@ const db=SB_URL&&window.supabase?supabase.createClient(SB_URL,SB_KEY,{auth:{flow
 let me=null,user=null;
 const rank=()=>me?me.role:-1;
 async function run(p){const{data,error}=await p;if(error){alert(error.message);throw error}return data}
+const pub=p=>db.storage.from('media').getPublicUrl(p).data.publicUrl;
+async function put(bucket,file){const path=`${user.id}/${crypto.randomUUID()}.${file.type.split('/')[1]}`;
+  await run(db.storage.from(bucket).upload(path,file));return path}
+function img(src,cls){const i=el('img','',cls);i.src=src;return i}
 
-async function posts(table,box,canDel){
-  const rows=await run(db.from(table).select('*,profiles(nick)').order('created_at',{ascending:false}));
-  q(box).replaceChildren(...rows.map(n=>{const a=el('article','','era');
-    a.append(el('h3',n.title),el('p',n.body),el('small',`${n.profiles.nick}, ${new Date(n.created_at).toLocaleString('ru-RU')} `));
-    if(rank()>=canDel)a.append(btn('Удалить',async()=>{await run(db.from(table).delete().eq('id',n.id));load()}));return a}));
-  if(!rows.length)q(box).textContent='Пока пусто.'}
+// оформление текста: только безопасные элементы, без innerHTML
+function inline(node,t){for(const p of t.split(/(\*\*[^*]+\*\*|\*[^*]+\*|==[^=]+==)/)){
+  const m=p.startsWith('**')?['b',2]:p.startsWith('==')?['mark',2]:p.startsWith('*')&&p.length>2?['i',1]:null;
+  node.append(m?el(m[0],p.slice(m[1],-m[1])):p)}return node}
+function fmt(text){const box=el('div','','text');for(const l of text.split('\n')){
+  if(l.startsWith('## '))box.append(inline(el('h3'),l.slice(3)));
+  else if(l.startsWith('> '))box.append(inline(el('blockquote'),l.slice(2)));
+  else if(l.startsWith('- '))box.append(inline(el('p','• '),l.slice(2)));
+  else if(l==='---')box.append(el('hr'));
+  else if(l.trim())box.append(inline(el('p'),l))}return box}
 
-async function gallery(){
-  const rows=await run(db.from('gallery').select('*,profiles(nick)').order('created_at',{ascending:false}));
-  const cards=await Promise.all(rows.map(async g=>{
-    const f=await run(db.storage.from('gallery').createSignedUrl(g.path,3600));
-    const c=el('article','','card'),m=el(g.path.endsWith('.mp4')?'video':'img','','pic');m.src=f.signedUrl;m.controls=true;
-    c.append(m,el('h3',g.title),el('p',g.profiles.nick+(g.status==='pending'?' · на модерации':'')));
+function byline(p,date){const d=el('div','','who');
+  d.append(p.avatar?img(pub(p.avatar),'ava'):el('span',p.nick[0].toUpperCase(),'ava'));
+  const t=el('div');t.append(el('b',p.nick),el('small',`${R[p.role]} · ${new Date(date).toLocaleString('ru-RU')}`));d.append(t);return d}
+
+// одна лента: газета и галерея вместе, новое сверху
+async function feed(){
+  const get=t=>run(db.from(t).select('*,profiles(nick,avatar,role)'));
+  const [news,pics]=await Promise.all([get('news'),get('gallery')]);
+  const del=f=>btn('Удалить',async()=>{if(!confirm('Удалить?'))return;await f();load()});
+  const rows=[...news,...pics].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  const cards=await Promise.all(rows.map(async n=>{const a=el('article','','era post');
+    a.append(byline(n.profiles,n.created_at),el('h2',n.title));
+    if(!n.path){if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(n.body));
+      if(rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a}
+    const f=await run(db.storage.from('gallery').createSignedUrl(n.path,3600));
+    const m=el(n.path.endsWith('.mp4')?'video':'img','','cover');m.src=f.signedUrl;m.controls=true;a.append(m);
+    if(n.status==='pending')a.append(el('p','На модерации'));
     if(rank()>=2){
-      if(g.status==='pending')c.append(btn('Одобрить',async()=>{await run(db.from('gallery').update({status:'approved'}).eq('id',g.id));load()}));
-      c.append(btn('Удалить',async()=>{await run(db.storage.from('gallery').remove([g.path]));await run(db.from('gallery').delete().eq('id',g.id));load()}))}
-    return c}));
-  q('gal').replaceChildren(...cards)}
+      if(n.status==='pending')a.append(btn('Одобрить',async()=>{await run(db.from('gallery').update({status:'approved'}).eq('id',n.id));load()}));
+      a.append(del(async()=>{await run(db.storage.from('gallery').remove([n.path]));await run(db.from('gallery').delete().eq('id',n.id))}))}
+    return a}));
+  q('newsList').replaceChildren(...(cards.length?cards:[el('p','Пока ничего нету.')]))}
+
+// паспорт
+const cv=q('pp'),x=cv.getContext('2d');
+function poly(c,p){x.fillStyle=c;x.beginPath();p.forEach(v=>x.lineTo(...v));x.fill()}
+function star(cx,cy,r){poly('#fff',[...Array(10)].map((_,i)=>{const a=i*Math.PI/5-Math.PI/2,d=i%2?r*.42:r;return[cx+d*Math.cos(a),cy+d*Math.sin(a)]}))}
+function draw(face){
+  let h=0;for(const c of me.id)h=(h*31+c.charCodeAt(0))%1000000;
+  poly('#111',[[0,0],[900,0],[900,560],[0,560]]);
+  poly('#666',[[560,560],[900,330],[900,440],[720,560]]);poly('#a40507',[[720,560],[900,440],[900,560]]);
+  x.fillStyle='#a40507';x.fillRect(0,0,900,110);star(70,57,42);
+  x.fillStyle='#fff';x.font="34px 'Russo One',Arial";x.fillText('ПАСПОРТ ПРОКСИСТРОВЬЯ',135,70);
+  if(face){const m=Math.min(face.width,face.height);x.drawImage(face,(face.width-m)/2,(face.height-m)/2,m,m,45,160,260,260)}
+  else{x.fillStyle='#222';x.fillRect(45,160,260,260);star(175,295,100)}
+  [['Ник',me.nick],['Статус',R[me.role]],['Номер','PX-'+String(h).padStart(6,'0')],['Император','Прокси']].forEach(([k,v],i)=>{
+    x.fillStyle='#999';x.font="20px 'Exo 2',Arial";x.fillText(k,345,180+i*80);
+    x.fillStyle='#fff';x.font="32px 'Russo One',Arial";x.fillText(v,345,218+i*80,500)})}
+function passport(){draw();if(!me.avatar)return;const i=new Image();i.crossOrigin='anonymous';i.onload=()=>draw(i);i.src=pub(me.avatar)}
 
 async function load(){
-  if(!db){for(const i of ['status','gal','newsList'])q(i).textContent='Сервер ещё не подключён.';return}
+  if(!db){for(const i of ['status','newsList'])q(i).textContent='Сервер ещё не подключён.';return}
   user=(await db.auth.getSession()).data.session?.user||null;
   me=user?(await db.from('profiles').select().eq('id',user.id).maybeSingle()).data:null;
-  q('status').textContent=me?`${me.nick}: ${R[me.role]}`:user?'Придумай ник и пароль':'Ты не вошёл';
-  q('login').hidden=!!user;q('reg').hidden=!user||!!me;q('out').hidden=!user;
-  q('roles').hidden=rank()<3;q('upload').hidden=!me;q('newsForm').hidden=q('archForm').hidden=rank()<1;
+  q('status').textContent=me?'':user?'Придумай ник и пароль':'Ты не вошёл';
+  q('login').hidden=!!user;q('reg').hidden=!user||!!me;q('out').hidden=!user;q('pasp').hidden=!me;
+  if(me)passport();
+  q('roles').hidden=rank()<3;
+  q('newUpload').hidden=!me;q('newNews').hidden=rank()<1;
   [...q('role').options].forEach(o=>o.hidden=o.disabled=+o.value>=rank());
-  if(rank()>=1)posts('archive','archList',3);else q('archList').textContent='Доступ только советникам и выше.';
-  posts('news','newsList',2);gallery();
+  feed();
   if(user&&!me)location.hash='account'}
 
-const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;await f(e.target);e.target.reset();load()};
+// редактор постов
+function editor(form){
+  const area=form.querySelector('textarea'),view=el('div','','preview'),bar=el('div','','bar');
+  const show=()=>view.replaceChildren(fmt(area.value));
+  for(const[label,a,b]of[['Жирный','**','**'],['Курсив','*','*'],['Выделить','==','=='],['Заголовок','\n## ',''],['Цитата','\n> ',''],['Список','\n- ',''],['Черта','\n---\n','']]){
+    const k=btn(label,()=>{const s=area.selectionStart,e=area.selectionEnd;area.setRangeText(a+area.value.slice(s,e)+b,s,e);
+      area.focus();area.selectionStart=s+a.length;area.selectionEnd=e+a.length;show()});k.type='button';bar.append(k)}
+  area.before(bar);area.after(el('p','Предпросмотр:'),view);area.oninput=show;form.onreset=()=>view.replaceChildren()}
+
+const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;const form=e.target,b=form.querySelector('button:not([type=button])');
+  b.disabled=true;try{await f(form);form.reset();if(form.dataset.pop)form.hidden=true;await load()}finally{b.disabled=false}};
+for(const[b,f]of[['newNews','newsForm'],['newUpload','upload']])q(b).onclick=()=>q(f).hidden=!q(f).hidden;
 q('google').onclick=()=>db&&db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
 q('out').onclick=async()=>{await db.auth.signOut();load()};
+q('dl').onclick=()=>{const a=document.createElement('a');a.download='passport.png';a.href=cv.toDataURL();a.click()};
+q('avaFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+  await run(db.rpc('set_avatar',{p:await put('media',file)}));e.target.value='';load()};
 on('pass',f=>run(db.auth.signInWithPassword({email:f.email.value,password:f.password.value})));
 on('reg',async f=>{await run(db.auth.updateUser({password:f.password.value}));await run(db.rpc('claim_nick',{n:f.nick.value}))});
 on('roles',f=>run(db.rpc('set_role',{target:f.nick.value,new_role:+f.role.value})));
-for(const[id,t]of[['newsForm','news'],['archForm','archive']])
-  on(id,f=>run(db.from(t).insert({title:f.head.value,body:f.body.value})));
-on('upload',async f=>{const file=f.file.files[0],path=`${user.id}/${crypto.randomUUID()}.${file.type.split('/')[1]}`;
-  await run(db.storage.from('gallery').upload(path,file));
-  await run(db.from('gallery').insert({path,title:f.head.value}));alert('Отправлено на модерацию')});
+editor(q('newsForm'));
+on('newsForm',async f=>{const c=f.cover.files[0];await run(db.from('news').insert({title:f.head.value,body:f.body.value,cover:c?await put('media',c):null}))});
+on('upload',async f=>{await run(db.from('gallery').insert({path:await put('gallery',f.file.files[0]),title:f.head.value}));alert('Отправлено на модерацию')});
 load();
-
 // плавное появление всего текста при прокрутке, в том числе новых постов
 const seen=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('show',e.isIntersecting)));
 const SEL='h1,h2,h3,p,small,figure,img,details,form,.card,.btn,.link';
