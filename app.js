@@ -49,23 +49,66 @@ function byline(p,date){const d=el('div','','who');
   d.append(p.avatar?img(pub(p.avatar),'ava'):el('span',p.nick[0].toUpperCase(),'ava'));
   const t=el('div');t.append(el('b',p.nick),el('small',`${R[p.role]} · ${new Date(date).toLocaleString('ru-RU')}`));d.append(t);return d}
 
+// реакции и комментарии под постом
+const who='*,profiles(nick,avatar,role)';
+function social(key,likes,talk,open){
+  const box=el('div','','social');
+  const again=async isOpen=>{const[l,c]=await Promise.all([run(db.from('reactions').select().eq('target',key)),run(db.from('comments').select(who).eq('target',key))]);box.replaceWith(social(key,l,c,isOpen))};
+  for(const e of['👍','❤️','😂','🔥','👎']){
+    const all=likes.filter(r=>r.emoji===e),mine=me&&all.some(r=>r.author===me.id);
+    const b=btn(`${e} ${all.length||''}`,async()=>{if(!me)return alert('Сначала войди в кабинет');b.disabled=true;
+      await run(mine?db.from('reactions').delete().match({target:key,emoji:e,author:me.id}):db.from('reactions').insert({target:key,emoji:e}));again(d.open)});
+    b.className='react'+(mine?' mine':'');box.append(b)}
+  const d=el('details'),list=talk.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));d.open=!!open;
+  d.append(el('summary',`Комментарии (${list.length})`));
+  for(const c of list){const row=el('div','','comment');row.append(byline(c.profiles,c.created_at),el('p',c.body));
+    if(me&&(c.author===me.id||rank()>=2))row.append(btn('Удалить',async()=>{await run(db.from('comments').delete().eq('id',c.id));again(true)}));d.append(row)}
+  if(me){const f=el('form'),i=el('input'),b=el('button','Отправить','btn');i.required=true;i.maxLength=500;i.placeholder='Комментарий';f.append(i,b);
+    f.onsubmit=async ev=>{ev.preventDefault();b.disabled=true;try{await run(db.from('comments').insert({target:key,body:i.value.trim()}));await again(true)}finally{b.disabled=false}};d.append(f)}
+  else d.append(el('p','Войди, чтобы комментировать.'));
+  box.append(d);return box}
+
+// редактирование и черновики
+function edit(n){const f=q('newsForm'),m=n.body.match(META)||[];f.reset();f.dataset.id=n.id;f.dataset.cover=n.cover||'';
+  f.head.value=n.title;f.body.value=n.body.replace(META,'');f.frame.value=m[1]||'thin';f.font.value=m[2]||'serif';f.wide.value=m[3]||'1';
+  f.hidden=false;f.dispatchEvent(new Event('input'));f.scrollIntoView()}
+
+// заявки на должность
+async function applications(){
+  q('apply').hidden=true;q('apps').replaceChildren();q('myApp').textContent='';if(!me)return;
+  const rows=await run(db.from('applications').select('*,profiles(nick,avatar,role)').order('created_at',{ascending:false}));
+  const mine=rows.find(a=>a.author===me.id),st={pending:'на рассмотрении',approved:'одобрена',rejected:'отклонена'};
+  if(mine)q('myApp').textContent=`Твоя заявка на «${R[mine.role]}»: ${st[mine.status]}`;
+  q('apply').hidden=rank()>=3||mine?.status==='pending';
+  [...q('apply').role.options].forEach(o=>o.hidden=o.disabled=+o.value<=rank());q('apply').role.value=String(rank()+1);
+  if(rank()<3)return;
+  const wait=rows.filter(a=>a.status==='pending'&&a.author!==me.id);
+  q('apps').append(el('h3','Заявки на должность'));if(!wait.length)q('apps').append(el('p','Новых заявок нет.'));
+  for(const a of wait){const c=el('article','','era');c.append(byline(a.profiles,a.created_at),el('p',`Хочет стать: ${R[a.role]}`),el('p',a.reason));
+    for(const[t,ok]of[['Одобрить',true],['Отклонить',false]])c.append(btn(t,async()=>{await run(db.rpc('decide',{app:a.id,ok}));load()}));q('apps').append(c)}}
+
 // одна лента: газета и галерея вместе, новое сверху
 async function feed(){
   const get=t=>run(db.from(t).select('*,profiles(nick,avatar,role)'));
-  const [news,pics]=await Promise.all([get('news'),get('gallery')]);
+  const [news,pics,likes,talk]=await Promise.all([get('news'),get('gallery'),run(db.from('reactions').select()),get('comments')]);
   const del=f=>btn('Удалить',async()=>{if(!confirm('Удалить?'))return;await f();load()});
   const rows=[...news,...pics].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
   const cards=await Promise.all(rows.map(async(n,i)=>{const a=el('article','','post');
     const body=dress(a,n.body||'',i===0);
     a.append(byline(n.profiles,n.created_at),el('h2',n.title));
     if(!n.path){if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(body));
-      if(rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a}
+      if(n.status==='draft')a.prepend(el('p','ЧЕРНОВИК · видишь только ты','mid'));
+      else a.append(social('news:'+n.id,likes.filter(x=>x.target==='news:'+n.id),talk.filter(x=>x.target==='news:'+n.id)));
+      const own=me&&n.author===me.id;
+      if((own&&rank()>=1)||rank()>=2)a.append(btn('Изменить',()=>edit(n)));
+      if(own||rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a}
     const f=await run(db.storage.from('gallery').createSignedUrl(n.path,3600));
     const m=el(n.path.endsWith('.mp4')?'video':'img','','cover');m.src=f.signedUrl;m.controls=true;a.append(m);
     if(n.status==='pending')a.append(el('p','На модерации'));
     if(rank()>=2){
       if(n.status==='pending')a.append(btn('Одобрить',async()=>{await run(db.from('gallery').update({status:'approved'}).eq('id',n.id));load()}));
       a.append(del(async()=>{await run(db.storage.from('gallery').remove([n.path]));await run(db.from('gallery').delete().eq('id',n.id))}))}
+    a.append(social('gallery:'+n.id,likes.filter(x=>x.target==='gallery:'+n.id),talk.filter(x=>x.target==='gallery:'+n.id)));
     return a}));
   q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${news.length||1} · Цена: бесценно`;
   q('newsList').replaceChildren(...(cards.length?cards:[el('p','Пока ничего нету.')]));
@@ -98,7 +141,7 @@ async function load(){
   q('roles').hidden=rank()<3;
   q('newUpload').hidden=!me;q('newNews').hidden=rank()<1;
   [...q('role').options].forEach(o=>o.hidden=o.disabled=+o.value>=rank());
-  feed();
+  feed();applications();
   if(user&&!me)location.hash='account'}
 
 // редактор постов
@@ -117,8 +160,8 @@ function editor(form){
   area.before(opts,bar);area.after(el('p','Так будет в газете:'),view);
   form.oninput=show;form.onreset=()=>setTimeout(show);show()}
 
-const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;const form=e.target,b=form.querySelector('button:not([type=button])');
-  b.disabled=true;try{await f(form);form.reset();if(form.dataset.pop)form.hidden=true;await load()}finally{b.disabled=false}};
+const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;const form=e.target,b=e.submitter||form.querySelector('button:not([type=button])');
+  b.disabled=true;try{await f(form,e.submitter);form.reset();if(form.dataset.pop)form.hidden=true;await load()}finally{b.disabled=false}};
 for(const[b,f]of[['newNews','newsForm'],['newUpload','upload']])q(b).onclick=()=>q(f).hidden=!q(f).hidden;
 q('google').onclick=()=>db&&db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
 q('out').onclick=async()=>{await db.auth.signOut();load()};
@@ -129,14 +172,19 @@ on('pass',f=>run(db.auth.signInWithPassword({email:f.email.value,password:f.pass
 on('reg',async f=>{await run(db.auth.updateUser({password:f.password.value}));await run(db.rpc('claim_nick',{n:f.nick.value}))});
 on('roles',f=>run(db.rpc('set_role',{target:f.nick.value,new_role:+f.role.value})));
 editor(q('newsForm'));
-on('newsForm',async f=>{const c=f.cover.files[0];await run(db.from('news').insert({title:f.head.value,body:meta(f)+f.body.value,cover:c?await put('media',c):null}))});
+on('newsForm',async(f,sub)=>{const c=f.cover.files[0],id=f.dataset.id;
+  const row={title:f.head.value,body:meta(f)+f.body.value,status:sub?.value==='draft'?'draft':'published',cover:c?await put('media',c):(id&&f.dataset.cover)||null};
+  await run(id?db.from('news').update(row).eq('id',id):db.from('news').insert(row));delete f.dataset.id});
+on('apply',f=>run(db.from('applications').insert({role:+f.role.value,reason:f.reason.value.trim()})));
+q('cancel').onclick=()=>{const f=q('newsForm');delete f.dataset.id;f.reset();f.hidden=true};
+q('newNews').addEventListener('click',()=>{const f=q('newsForm');if(f.dataset.id){delete f.dataset.id;f.reset();f.hidden=false}});
 on('upload',async f=>{await run(db.from('gallery').insert({path:await put('gallery',f.file.files[0]),title:f.head.value}));alert('Отправлено на модерацию')});
 load();
 // плавное появление всего текста при прокрутке, в том числе новых постов
 const seen=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('show',e.isIntersecting)));
 const SEL='h1,h2,h3,p,small,figure,img,details,form,.card,.btn,.link';
 function reveal(){document.querySelectorAll('.page').forEach(pg=>pg.querySelectorAll(SEL).forEach(e=>{
-  if(e.dataset.rv||e.parentElement.closest('.card,details,figure,form'))return;
+  if(e.dataset.rv||e.parentElement.closest('.card,details,figure,form,.social'))return;
   e.dataset.rv=1;e.classList.add('r');seen.observe(e)}));
   document.querySelectorAll('.era.r').forEach(e=>{e.classList.remove('r','show')})}
 reveal();new MutationObserver(reveal).observe(document.body,{childList:true,subtree:true});
