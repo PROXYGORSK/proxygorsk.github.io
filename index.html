@@ -88,6 +88,26 @@ html{scroll-behavior:smooth} nav a{transition:border-color .3s} .btn{transition:
 .paper mark{background:#21170b;color:#f4e2b5}.paper hr{border:0;border-top:1px solid}
 .paper .post>.btn{padding:3px 10px;font-size:13px;margin:4px 4px 0 0}
 .paper.preview{margin:8px 0}.bar label{display:inline-block;margin:3px 8px}
+.burger{display:none}
+@media(max-width:760px){
+nav{flex-wrap:wrap;overflow:visible;white-space:normal;gap:0;padding:8px 14px;align-items:center;max-height:100vh}
+nav b{flex:1}.burger{display:block;font-size:24px;line-height:1;background:#a40507;color:#fff;border:0;padding:8px 14px;cursor:pointer}
+nav #clock{order:2;width:100%;font-size:12px;opacity:.75;margin-top:4px}
+nav a{display:none;order:3;width:100%;padding:13px 4px;font-size:18px;border-bottom:1px solid #333}nav.open a{display:block}nav a.on{border-color:#a40507}
+nav.open{overflow-y:auto}
+section{padding-left:14px;padding-right:14px}
+input,select,textarea{font-size:16px!important;box-sizing:border-box}
+form input:not([type=file]),form textarea,form select{width:100%;max-width:100%;margin:5px 0}input[type=file]{max-width:100%}
+.btn{min-height:44px}.bar{display:flex;flex-wrap:wrap;justify-content:center}.bar label{width:100%;margin:2px 0}.bar .btn{min-height:38px}
+canvas,img,video,iframe{max-width:100%}canvas{height:auto}
+.paper{margin:16px 0 0;padding:10px 8px 20px}#newsList{grid-template-columns:1fr}
+.paper .post.w-2,.paper .post.w-3{grid-column:1/-1}
+.paper .text{font-size:16px;text-align:left}.paper .w-2 .text,.paper .w-3 .text{columns:auto}
+.paper .post.w-2 h2,.paper .post.w-3 h2,.paper .post h2{font-size:28px}
+#mbtn{font-size:13px;padding:8px 10px}
+.page .r{filter:none}
+#pasp .btn{display:block;width:100%;box-sizing:border-box;margin:8px 0}
+}
 </style><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 </head><body>
 <video id="bg" src="bg.mp4" autoplay muted loop playsinline></video>

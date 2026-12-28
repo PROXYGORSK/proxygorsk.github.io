@@ -140,3 +140,10 @@ function reveal(){document.querySelectorAll('.page').forEach(pg=>pg.querySelecto
   e.dataset.rv=1;e.classList.add('r');seen.observe(e)}));
   document.querySelectorAll('.era.r').forEach(e=>{e.classList.remove('r','show')})}
 reveal();new MutationObserver(reveal).observe(document.body,{childList:true,subtree:true});
+
+// меню-кнопка для телефона
+const nav=document.querySelector('nav'),burger=el('button','☰','burger');
+burger.setAttribute('aria-label','Меню');burger.onclick=()=>nav.classList.toggle('open');
+nav.querySelector('b').after(burger);
+addEventListener('hashchange',()=>nav.classList.remove('open'));
+nav.addEventListener('click',e=>{if(e.target.tagName==='A')nav.classList.remove('open')});
