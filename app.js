@@ -16,14 +16,27 @@ function tick(){const d=new Date(),days=Math.max(0,Math.ceil((new Date(2039,0,1)
   q('count').textContent=`Сегодня ${d.toLocaleDateString('ru-RU')}. Дней до основания Проксигорска: ${days}`}
 tick();setInterval(tick,1000);
 
-const db=SB_URL&&window.supabase?supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'pkce'}}):null;
+// таймаут и повтор чтения при плохой связи
+async function netFetch(url,o={}){const read=!o.method||o.method==='GET';
+  for(let i=0;;i++){const c=new AbortController(),t=setTimeout(()=>c.abort(),read?12000:60000);
+    try{return await fetch(url,{...o,signal:o.signal||c.signal})}
+    catch(e){if(!read||i>=2)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}
+    finally{clearTimeout(t)}}}
+// одно сообщение внизу экрана вместо пачки окон
+let toastTimer;
+function toast(msg){let t=q('toast');if(!t){t=el('div');t.id='toast';t.setAttribute('role','alert');document.body.append(t)}
+  t.textContent=/fetch|network|abort|load failed/i.test(msg)?'Нет связи с сервером. Проверь интернет, блокировщик или включи VPN и обнови страницу.':msg;
+  t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,7000)}
+addEventListener('unhandledrejection',e=>{e.preventDefault();toast(String(e.reason?.message||e.reason))});
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+const db=SB_URL&&window.supabase?supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'pkce'},global:{fetch:netFetch}}):null;
 let me=null,user=null;
 const rank=()=>me?me.role:-1;
-async function run(p){const{data,error}=await p;if(error){alert(error.message);throw error}return data}
+async function run(p){const{data,error}=await p;if(error){toast(error.message);throw error}return data}
 const pub=p=>db.storage.from('media').getPublicUrl(p).data.publicUrl;
-async function put(bucket,file){const path=`${user.id}/${crypto.randomUUID()}.${file.type.split('/')[1]}`;
+async function put(bucket,file){const path=`${user.id}/${uid()}.${file.type.split('/')[1]}`;
   await run(db.storage.from(bucket).upload(path,file));return path}
-function img(src,cls){const i=el('img','',cls);i.src=src;return i}
+function img(src,cls){const i=el('img','',cls);i.loading='lazy';i.decoding='async';i.src=src;return i}
 
 // оформление текста: только безопасные элементы, без innerHTML
 function inline(node,t){for(const p of t.split(/(\*\*[^*]+\*\*|\*[^*]+\*|==[^=]+==)/)){
@@ -102,7 +115,7 @@ async function feed(){
       const own=me&&n.author===me.id;
       if((own&&rank()>=1)||rank()>=2)a.append(btn('Изменить',()=>edit(n)));
       if(own||rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a}
-    const f=await run(db.storage.from('gallery').createSignedUrl(n.path,3600));
+    const f=(await db.storage.from('gallery').createSignedUrl(n.path,3600)).data||{signedUrl:''};
     const m=el(n.path.endsWith('.mp4')?'video':'img','','cover');m.src=f.signedUrl;m.controls=true;a.append(m);
     if(n.status==='pending')a.append(el('p','На модерации'));
     if(rank()>=2){
@@ -187,7 +200,7 @@ function reveal(){document.querySelectorAll('.page').forEach(pg=>pg.querySelecto
   if(e.dataset.rv||e.parentElement.closest('.card,details,figure,form,.social'))return;
   e.dataset.rv=1;e.classList.add('r');seen.observe(e)}));
   document.querySelectorAll('.era.r').forEach(e=>{e.classList.remove('r','show')})}
-reveal();new MutationObserver(reveal).observe(document.body,{childList:true,subtree:true});
+reveal();let queued=0;new MutationObserver(()=>{queued=queued||requestAnimationFrame(()=>{queued=0;reveal()})}).observe(document.body,{childList:true,subtree:true});
 
 // меню-кнопка для телефона
 const nav=document.querySelector('nav'),burger=el('button','☰','burger');
@@ -195,3 +208,9 @@ burger.setAttribute('aria-label','Меню');burger.onclick=()=>nav.classList.to
 nav.querySelector('b').after(burger);
 addEventListener('hashchange',()=>nav.classList.remove('open'));
 nav.addEventListener('click',e=>{if(e.target.tagName==='A')nav.classList.remove('open')});
+
+// фон не крутится на телефонах, при экономии трафика и в скрытой вкладке
+const bg=document.querySelector('video');
+if(bg){const lite=matchMedia('(max-width:760px),(prefers-reduced-motion:reduce)').matches||navigator.connection?.saveData;
+  if(lite){bg.autoplay=false;bg.pause()}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)bg.pause();else if(!lite)bg.play().catch(()=>{})})}

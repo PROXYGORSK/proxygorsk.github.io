@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Proxystrovie</title><link rel="icon" href="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCAAhACMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD41qvcX1ranbNKA390cmpppPLtX2uiSHhGfpntXMQaXqmoaymnW1nPc3srYWJFLMx/w75rplTUKaqb3+5HR7BRhGdr3N2HU7OdwiS4Y9AwxmvQNH+HOoX3gi68WarqNroumJFI1rJeA5vJEAPlxgeu4AH3qzZeAPCHwiMesfFp49R12Fw8Hha3dXw6TFWW4IyAMxuCOnI6iub8QfEfxB8RbpLnWp9sVokcNtaREiKFEiSJcD+9siQE98VhF+1doK1tf+GO36lTpwk6+k7O0U/xe9rb23fkY1FFFB5BveGPh1r/AMRr46VosccaI8RuLydgkVsjSLHvcnsC611+o+OfBvwZ0ubw18Or0a/4ilhnstS8RyICsILMhW1z/CVAIPPX6Vxdrrk1l4TudMtbi4gkuJAJfLcqHj67Wx1GQpx7CuXutJtbmQyfNE56lOh/CrV5aN/Lo9b6npYXGOjD93pPv5dl2d+v3W65+oi91rUrjVZNSm1O7uZGmnluZC80jscszFjliSSSav6Nay29jI8qFWduh6gUlto1rbyCRmeVhyM8CtIsxGCeK6VKlBN/aae239feRz0YJv7TTWm39feJRRRXGcAUUUUAFFFFABRRRQB//9k=">
-<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Exo+2:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Exo+2:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 body{margin:0;background:#0b0b0c;color:#e8e8e8;font:19px/1.6 'Exo 2',Arial,sans-serif}
 h1,h2,h3{font-weight:400;letter-spacing:.02em;font-family:'Russo One',Arial,sans-serif;line-height:1.25}
@@ -113,7 +113,10 @@ canvas,img,video,iframe{max-width:100%}canvas{height:auto}
 .social details{background:none;border:0;padding:0;margin:0;color:inherit}
 .social summary{cursor:pointer;padding:6px 0;font-weight:700}.social .comment{border-bottom:1px dotted;padding:4px 0}.social .comment p{margin:4px 0;text-align:left}
 .social .btn{padding:3px 10px;font-size:13px}.paper .social input{background:#fff8e6;color:#21170b;border-color:#21170b}
-</style><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+.page .r{filter:none!important;transition:opacity .5s ease,translate .5s ease,background .3s!important}
+@keyframes pagein{from{opacity:0;translate:0 16px}}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:70px;z-index:50;width:max-content;max-width:90vw;background:#a40507;color:#fff;padding:12px 18px;box-shadow:0 6px 24px #000}
+</style><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 </head><body>
 <video id="bg" src="bg.mp4" autoplay muted loop playsinline></video>
 <nav><b>Proxystrovie</b><a href="#home">Главная страница</a><a href="#chronicle">История</a><a href="#team">Команда</a><a href="#streamer">Тот самый</a><a href="#news">Газета</a><a href="#faq">Часто задаваемые вопросы</a><a href="#account">Кабинет</a><span id="clock"></span></nav>
@@ -172,5 +175,5 @@ document.querySelectorAll('#team h3').forEach(h => {
   if (h.textContent === 'KARTONKA0') h.parentElement.querySelector('img').src = 'ava.png';
 });
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="app.js"></script>
+<script src="supabase.js"></script><script src="app.js"></script>
 </body></html>
