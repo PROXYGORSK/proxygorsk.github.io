@@ -372,7 +372,16 @@ q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.targ
   const old=id&&f.dataset.x;
   pending={f,id,x:old?+f.dataset.x:null,y:old?+f.dataset.y:null,page:id&&f.dataset.page?+f.dataset.page-1:null,
     locked:!!id&&f.dataset.author!==me.id};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
-q('newNews').textContent='Создать пост';
+q('newNews').textContent='✏️ Написать в газету';q('newUpload').textContent='🖼 Выложить фото или видео';
+{const f=q('newsForm'),area=f.body,step=(at,t)=>at.before(el('b',t,'step'));
+f.prepend(el('p','Заполни заголовок и текст, потом нажми «Дальше». Всё остальное по желанию.','step'));
+step(f.head,'1. Заголовок');step(area,'3. Текст');area.placeholder='Напиши здесь, о чём новость';
+step(f.cover.closest('p'),'2. Картинка (если нужна)');
+const d=el('details'),tools=[...f.querySelectorAll('.bar')];
+d.append(el('summary','🎨 Украсить (необязательно)'),el('p','Чтобы выделить слово: выдели его в тексте и нажми кнопку.'),...tools);area.after(d);
+f.querySelector('[value=pub]').textContent='Дальше: выбрать место →';
+f.querySelector('[value=draft]').textContent='Сохранить на потом';
+for(const[b,id]of[['newNews','newsForm'],['newUpload','upload']])q(b).addEventListener('click',()=>{if(!q(id).hidden)q(id).scrollIntoView({behavior:'smooth'})});}
 q('newsList').after(el('div'));q('newsList').nextSibling.id='bottom';
 q('newsList').before(el('div'));q('newsList').previousSibling.id='turn';
 q('newsList').closest('.paper').after(el('div'));q('newsList').closest('.paper').nextSibling.id='extra';q('extra').className='paper';
