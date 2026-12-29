@@ -102,7 +102,7 @@ async function applications(){
 
 // газета: страницы из 12 мест (3 колонки, 4 ряда), место и страница хранятся в первой строке поста
 const COLS=3,CELLS=12,NEED=Math.ceil(CELLS*.6),MARK='__page__';
-let cur=null,pending=null,state={pages:1,used:[]};
+let cur=null,pending=null,moving=null,state={pages:1,used:[]};
 const wOf=body=>+((body.match(META)||[])[3]||1);
 const span=(s,w)=>[...Array(w)].map((_,i)=>s+i);
 const fits=(used,s,w)=>s%COLS+w<=COLS&&s+w<=CELLS&&span(s,w).every(i=>!used[i]);
@@ -127,7 +127,8 @@ async function feed(){
   if(cur===null||cur>=count||pending)cur=count-1;
   const used=(pages[cur]||[]).slice();
   // свой же пост при переносе не занимает место
-  if(pending?.id)for(const o of spots)if(o.n.id===pending.id&&o.p===cur)span(o.s,o.w).forEach(i=>used[i]=false);
+  const skip=pending?.id||moving?.id;
+  if(skip)for(const o of spots)if(o.n.id===skip&&o.p===cur)span(o.s,o.w).forEach(i=>used[i]=false);
   state={pages:count,used};
   const card=n=>{const a=el('article','','post'),body=dress(a,n.body||'',false);
     a.append(byline(n.profiles,n.created_at),el('h2',n.title));
@@ -135,16 +136,17 @@ async function feed(){
     if(n.status==='draft')a.prepend(el('p','ЧЕРНОВИК · видишь только ты','mid'));
     else a.append(social('news:'+n.id,mine('news:'+n.id),said('news:'+n.id)));
     const own=me&&n.author===me.id;
-    if((own&&rank()>=1)||rank()>=2)a.append(btn('Изменить',()=>{stopPick();edit(n)}));
+    if((own&&rank()>=1)||rank()>=2){a.append(btn('Изменить',()=>{stopPick();edit(n)}));
+      if(n.status!=='draft')a.append(btn('Переместить',()=>{stopPick();q('newsForm').hidden=true;moving={id:n.id,title:n.title,w:wOf(n.body||'')};feed()}))}
     if(own||rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a};
-  const cells=spots.filter(o=>o.p===cur&&o.n.id!==pending?.id).map(o=>place(card(o.n),o.s,o.w));
+  const cells=spots.filter(o=>o.p===cur&&o.n.id!==skip).map(o=>place(card(o.n),o.s,o.w));
   const taken=used.slice();
   if(pending){const w=pending.w,s=pending.slot;
     if(s!==null&&fits(used,s,w)){const g=el('article','','post chosen');dress(g,meta(pending.f),false);g.append(el('h2',pending.f.head.value),fmt(pending.f.body.value));cells.push(place(g,s,w));span(s,w).forEach(i=>taken[i]=true)}
     else pending.slot=null}
   for(let i=0;i<CELLS;i++)if(!taken[i]){
-    const ok=pending&&fits(used,i,pending.w);
-    const c=el('div','','slot'+(ok?' free':''));if(ok){c.append(el('span','Поставить сюда'));c.onclick=()=>{pending.slot=i;feed()}}
+    const w=moving?.w||pending?.w,ok=w&&fits(used,i,w);
+    const c=el('div','','slot'+(ok?' free':''));if(ok){c.append(el('span','Поставить сюда'));c.onclick=()=>{if(moving)return movePost(i);pending.slot=i;feed()}}
     cells.push(place(c,i,1))}
   q('newsList').replaceChildren(...cells);
 
@@ -159,6 +161,8 @@ async function feed(){
     const pin=btn('Закрепить',pinPost);pin.disabled=pending.slot===null;
     nav.append(el('p',pending.slot!==null?'Жми «Закрепить»':room(used,pending.w)===undefined?'Здесь нет места такой ширины. Нужна новая страница.':'Выбери место на странице'),pin,
       btn('Вернуться к тексту',()=>{const f=pending.f;stopPick();f.hidden=false;feed()}))}
+  if(moving)nav.append(el('p',`Переносишь «${moving.title}»: нажми «Поставить сюда». Страницы можно листать.`),
+    btn('Отменить перенос',()=>{moving=null;feed()}));
   q('turn').replaceChildren(nav);
 
   // черновики и галерея под газетой
@@ -174,7 +178,22 @@ async function feed(){
   q('extra').replaceChildren(...extra);
   q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow',weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${cur+1} · Цена: бесценно`}
 
-function stopPick(){pending=null}
+function stopPick(){pending=null;moving=null}
+async function movePost(slot){
+  const m=moving;if(!m||m.busy)return;m.busy=true;
+  try{
+    // свежие данные: место могли занять, пост могли изменить
+    const news=await run(db.from('news').select('*')),n=news.find(x=>x.id===m.id);
+    if(!n){moving=null;toast('Этот пост уже удалён');return feed()}
+    const w=wOf(n.body||'');
+    const busy=layout(news).spots.some(o=>o.p===cur&&o.n.id!==m.id&&span(o.s,o.w).some(i=>span(slot,w).includes(i)));
+    if(busy||slot%COLS+w>COLS){toast('Это место уже заняли, выбери другое');return feed()}
+    const old=n.body.match(META)||[];
+    const body=`{{${old[1]||'thin'},${old[2]||'serif'},${w},${cur+1},${slot}}}\n`+n.body.replace(META,'');
+    const done=await run(db.from('news').update({body}).eq('id',m.id).select());
+    if(!done.length)toast('Сервер не разрешил переместить этот пост');
+    moving=null;await feed();
+  }finally{m.busy=false}}
 async function pinPost(){
   const p=pending;if(!p||p.slot===null||p.busy)return;p.busy=true;
   try{
@@ -254,7 +273,7 @@ q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.targ
 q('newsList').before(el('div'));q('newsList').previousSibling.id='turn';
 q('newsList').closest('.paper').after(el('div'));q('newsList').closest('.paper').nextSibling.id='extra';q('extra').className='paper';
 q('cancel').addEventListener('click',()=>{stopPick();if(db)feed()});
-q('newNews').addEventListener('click',()=>{if(pending){stopPick();feed()}});
+q('newNews').addEventListener('click',()=>{if(pending||moving){stopPick();feed()}});
 document.head.append(el('style',`
 #news .paper:not(#extra):not(.preview){min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
 #newsList{flex:1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(20vh,auto));grid-auto-rows:auto;gap:10px;align-items:stretch}
