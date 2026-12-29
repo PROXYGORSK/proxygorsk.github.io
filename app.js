@@ -119,6 +119,7 @@ function social(key,likes,talk,open){
 
 function edit(n){const f=q('newsForm'),m=n.body.match(META)||[];f.reset();f.dataset.id=n.id;f.dataset.cover=n.cover||'';
   f.dataset.page=n.status==='draft'?'':m[4]||'';f.dataset.x=n.status==='draft'||!m[6]?'':m[5];f.dataset.y=m[6]||'';
+  f.dataset.author=n.author;f.dataset.place=(n.body.match(/^\{\{\w*,\w*,\w*,([\d,]*)\}\}/)||[])[1]||'';
   f.head.value=n.title;f.body.value=n.body.replace(META,'');f.frame.value=m[1]||'thin';f.font.value=m[2]||'serif';f.wide.value=m[3]||'1';
   f.hidden=false;f.dispatchEvent(new Event('input'));f.scrollIntoView()}
 
@@ -206,11 +207,11 @@ async function feed(){
   const cells=posts.filter(n=>pageOf(n)===cur&&n.id!==pending?.id).map(n=>{
     const a=card(n),m=(n.body||'').match(META)||[];
     if(m[6]){a.dataset.x=m[5];a.dataset.y=m[6]}
-    if(rank()>=2&&!pending)drag(a,a.querySelector('.who'),(x,y)=>saveSpot(n.id,x,y));return a});
+    if(rank()>=2&&!pending&&me.id===n.author)drag(a,a.querySelector('.who'),(x,y)=>saveSpot(n.id,x,y));return a});
   if(pending){const g=el('article','','post chosen');dress(g,meta(pending.f),false);
-    g.append(el('p','✥ Тяни меня','mid'),el('h2',pending.f.head.value),fmt(pending.f.body.value));
+    g.append(el('p',pending.locked?'Чужой пост останется на своём месте':'✥ Тяни меня','mid'),el('h2',pending.f.head.value),fmt(pending.f.body.value));
     if(pending.x!==null){g.dataset.x=pending.x;g.dataset.y=pending.y}
-    drag(g,g,(x,y)=>{pending.x=x;pending.y=y;arrange()});pending.node=g;cells.push(g)}
+    if(!pending.locked)drag(g,g,(x,y)=>{pending.x=x;pending.y=y;arrange()});pending.node=g;cells.push(g)}
   q('newsList').replaceChildren(...cells);
   watch?.disconnect();watch=new ResizeObserver(()=>requestAnimationFrame(arrange));cells.forEach(c=>watch.observe(c));arrange();
 
@@ -224,9 +225,9 @@ async function feed(){
   zoom.append(range);nav.append(zoom);
   if(rank()>=2&&cur===count-1&&area>=PW*1600*.6)nav.append(btn('Создать новую страницу',async()=>{
     await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));cur=null;if(pending)pending.x=null;await feed()}));
-  if(pending)nav.append(el('p','Перетащи пост куда хочешь и жми «Закрепить»'),btn('Закрепить',pinPost),
+  if(pending)nav.append(el('p',pending.locked?'Жми «Закрепить», чтобы сохранить':'Перетащи пост куда хочешь и жми «Закрепить»'),btn('Закрепить',pinPost),
     btn('Вернуться к тексту',()=>{const f=pending.f;pending=null;f.hidden=false;feed()}));
-  else if(rank()>=2)nav.append(el('p','Чтобы переместить пост, тяни его за строку с ником'));
+  else if(rank()>=2)nav.append(el('p','Свой пост можно двигать: тяни его за строку с ником'));
   q('turn').replaceChildren(nav);
 
   const extra=news.filter(n=>n.status==='draft'&&n.title!==MARK).map(card);
@@ -246,7 +247,9 @@ async function pinPost(){
   try{
     const f=p.f,c=f.cover.files[0],n=p.node;
     const m=[0,f.frame.value,f.font.value];
-    const row={title:f.head.value,body:head(m,f.wide.value,cur+1,...spot(n))+f.body.value,status:'published',cover:c?await put('media',c):(p.id&&f.dataset.cover)||null};
+    // у чужого поста место сохраняется буква в букву
+    const first=p.locked&&f.dataset.place?`{{${f.frame.value},${f.font.value},${f.wide.value},${f.dataset.place}}}\n`:p.locked?meta(f):head(m,f.wide.value,cur+1,...spot(n));
+    const row={title:f.head.value,body:first+f.body.value,status:'published',cover:c?await put('media',c):(p.id&&f.dataset.cover)||null};
     await run(p.id?db.from('news').update(row).eq('id',p.id):db.from('news').insert(row));
     pending=null;delete f.dataset.id;f.reset();await feed();
   }finally{p.busy=false}}
@@ -346,7 +349,8 @@ q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.targ
     const row={title:f.head.value,body:meta(f)+f.body.value,status:'draft',cover:c?await put('media',c):(id&&f.dataset.cover)||null};
     await run(id?db.from('news').update(row).eq('id',id):db.from('news').insert(row));delete f.dataset.id;f.reset();f.hidden=true;return load()}
   const old=id&&f.dataset.x;
-  pending={f,id,x:old?+f.dataset.x:null,y:old?+f.dataset.y:null,page:id&&f.dataset.page?+f.dataset.page-1:null};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
+  pending={f,id,x:old?+f.dataset.x:null,y:old?+f.dataset.y:null,page:id&&f.dataset.page?+f.dataset.page-1:null,
+    locked:!!id&&f.dataset.author!==me.id};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
 q('newsList').before(el('div'));q('newsList').previousSibling.id='turn';
 q('newsList').closest('.paper').after(el('div'));q('newsList').closest('.paper').nextSibling.id='extra';q('extra').className='paper';
 q('cancel').addEventListener('click',()=>{pending=null;if(db)feed()});
