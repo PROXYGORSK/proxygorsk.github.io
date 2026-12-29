@@ -143,7 +143,8 @@ const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
 
 function arrange(){
   const box=q('newsList'),wrap=box.parentElement;if(!box.offsetParent)return;
-  box.style.zoom=Math.max(.6,wrap.clientWidth/PW);
+  const z=Math.min(.8,Math.max(.6,(outerWidth-40)/PW));
+  const zoomOk=window.CSS?.supports?.('zoom','1');if(zoomOk)box.style.zoom=z;
   const items=[...box.children].filter(e=>e.classList.contains('post')),done=[];
   const rect=(e,x,y)=>({x,y,w:e.offsetWidth,h:e.offsetHeight});
   const set=(e,x,y)=>{e.style.left=x+'px';e.style.top=y+'px';done.push(rect(e,x,y))};
@@ -154,7 +155,11 @@ function arrange(){
       while((o=done.find(d=>x<d.x+d.w&&x+e.offsetWidth>d.x&&y<d.y+d.h&&y+e.offsetHeight>d.y)))y=o.y+o.h+10;
       if(!best||y<best.y)best={x,y}}
     set(e,best.x,best.y)}
-  box.style.height=Math.max(1000,...done.map(d=>d.y+d.h+(pending?600:100)))+'px'}
+  box.style.height=Math.max(1000,...done.map(d=>d.y+d.h+(pending?600:100)))+'px';
+  // старые браузеры без zoom
+  if(!zoomOk)Object.assign(box.style,{transform:`scale(${z})`,transformOrigin:'0 0',marginLeft:Math.max(0,(wrap.clientWidth-PW*z)/2)+'px',marginRight:PW*(z-1)+'px',marginBottom:parseFloat(box.style.height)*(z-1)+'px'})}
+const paperMode=()=>document.body.classList.toggle('paper-mode',location.hash==='#news');
+addEventListener('hashchange',paperMode);paperMode();
 addEventListener('resize',arrange);addEventListener('hashchange',()=>setTimeout(arrange));
 
 // перетаскивание за шапку поста
@@ -339,8 +344,8 @@ q('newsList').closest('.paper').after(el('div'));q('newsList').closest('.paper')
 q('cancel').addEventListener('click',()=>{pending=null;if(db)feed()});
 q('newNews').addEventListener('click',()=>{if(pending){pending=null;feed()}});
 document.head.append(el('style',`
-body:has(#news.on){background:#e8cf97;padding-bottom:0}
-body:has(#news.on) #bg{display:none}
+body.paper-mode{background:#e8cf97;padding-bottom:0}
+body.paper-mode #bg{display:none}
 #news section{max-width:none;padding:0;background:#e8cf97}#news section>p{margin:0;padding:6px;background:#e8cf97}
 #news .paper{margin:0;padding:10px 6px;box-shadow:none;overflow-x:auto}
 #news .paper:not(#extra):not(.preview){min-height:100vh}
