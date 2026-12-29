@@ -16,36 +16,73 @@ function tick(){const d=new Date(),days=Math.max(0,Math.ceil((new Date(2039,0,1)
   q('count').textContent=`Сегодня ${d.toLocaleDateString('ru-RU')}. Дней до основания Проксигорска: ${days}`}
 tick();setInterval(tick,1000);
 
-// таймаут и повтор чтения при плохой связи
 async function netFetch(url,o={}){const read=!o.method||o.method==='GET';
   for(let i=0;;i++){const c=new AbortController(),t=setTimeout(()=>c.abort(),read?12000:60000);
     try{return await fetch(url,{...o,signal:o.signal||c.signal})}
     catch(e){if(!read||i>=2)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}
     finally{clearTimeout(t)}}}
-// одно сообщение внизу экрана вместо пачки окон
+
 let toastTimer;
 function toast(msg){let t=q('toast');if(!t){t=el('div');t.id='toast';t.setAttribute('role','alert');document.body.append(t)}
   t.textContent=/fetch|network|abort|load failed/i.test(msg)?'Нет связи с сервером. Проверь интернет, блокировщик или включи VPN и обнови страницу.':msg;
   t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,7000)}
-addEventListener('unhandledrejection',e=>{e.preventDefault();toast(String(e.reason?.message||e.reason))});
+
+function explainError(error){
+  const raw=String(error?.message||error?.error_description||error?.details||error||'Неизвестная ошибка');
+  const code=String(error?.code||'').toLowerCase();
+  const msg=raw.toLowerCase();
+
+  if(/failed to fetch|networkerror|network request failed|load failed|aborterror|timed out|timeout/.test(msg))
+    return 'Не удалось связаться с сервером. Проверь интернет и попробуй ещё раз. Если не помогает — отключи VPN/блокировщик или попробуй другую сеть.';
+  if(code==='user_already_exists'||/user already registered|already been registered|user already exists/.test(msg))
+    return 'Аккаунт с этой почтой уже существует. Войди через Google или используй другой адрес почты.';
+  if(code==='email_address_invalid'||/invalid email|email address is invalid|unable to validate email/.test(msg))
+    return 'Неверный адрес почты. Проверь написание, например name@gmail.com.';
+  if(code==='weak_password'||/password.*(weak|short|at least)|should be at least|password is too short/.test(msg))
+    return 'Пароль не подходит: он слишком короткий или простой. Используй более длинный пароль.';
+  if(/over_email_send_rate_limit|email rate limit|too many requests|rate limit/.test(msg))
+    return 'Слишком много попыток. Подожди несколько минут и попробуй снова.';
+  if(/email_not_confirmed/.test(msg))
+    return 'Почта не подтверждена. Открой письмо от Supabase и подтверди адрес.';
+  if(/invalid login credentials/.test(msg))
+    return 'Неверная почта или пароль. Проверь данные или войди тем же способом, которым регистрировался.';
+  if(/session.*(missing|not found|expired)|auth session missing/.test(msg))
+    return 'Не найдена активная сессия. Сначала войди через Google, затем обнови страницу и повтори создание профиля.';
+  if(/duplicate key|unique constraint|profiles_nick.*unique|nick.*already exists/.test(msg))
+    return 'Этот ник уже занят. Придумай другой ник.';
+  if(/claim_nick|function.*not found|could not find the function|schema cache/.test(msg))
+    return 'Не удалось создать профиль: на сервере Supabase не найдена или неправильно настроена функция claim_nick. Нужно проверить SQL-функцию.';
+  if(/row-level security|permission denied|not allowed|violates.*policy/.test(msg))
+    return 'Supabase запретил создание профиля из-за прав доступа (RLS). Администратору нужно проверить политики таблицы profiles и функцию claim_nick.';
+  if(/user not found|no user/.test(msg))
+    return 'Пользовательская сессия не найдена. Выйди и войди заново, затем повтори регистрацию.';
+  return 'Не удалось завершить действие: '+raw;
+}
+addEventListener('unhandledrejection',e=>{e.preventDefault();toast(explainError(e.reason))});
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const db=SB_URL&&window.supabase?supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'pkce'},global:{fetch:netFetch}}):null;
 let me=null,user=null;
 const rank=()=>me?me.role:-1;
-async function run(p){const{data,error}=await p;if(error){toast(error.message);throw error}return data}
+async function run(p){
+  try{
+    const{data,error}=await p;
+    if(error){toast(explainError(error));throw error}
+    return data;
+  }catch(error){
+    if(!error?.message)toast(explainError(error));
+    throw error;
+  }
+}
 const pub=p=>db.storage.from('media').getPublicUrl(p).data.publicUrl;
 async function put(bucket,file){const path=`${user.id}/${uid()}.${file.type.split('/')[1]}`;
   await run(db.storage.from(bucket).upload(path,file));return path}
 function img(src,cls){const i=el('img','',cls);i.loading='lazy';i.decoding='async';i.src=src;return i}
 
-// оформление текста: только безопасные элементы, без innerHTML
 function inline(node,t){for(const p of t.split(/(\*\*[^*]+\*\*|\*[^*]+\*|==[^=]+==)/)){
   const m=p.startsWith('**')?['b',2]:p.startsWith('==')?['mark',2]:p.startsWith('*')&&p.length>2?['i',1]:null;
   node.append(m?el(m[0],p.slice(m[1],-m[1])):p)}return node}
-// оформление блока хранится первой строкой: {{рамка,шрифт,ширина}}
 const META=/^\{\{(\w*),(\w*),(\w*)(?:,(\d*),(\d*))?\}\}\n?/;
 function dress(a,body,lead){const m=body.match(META)||[];a.classList.add('f-'+(m[1]||'thin'),'t-'+(m[2]||'serif'),'w-'+(m[3]||(lead?'3':'1')));return body.replace(META,'')}
-// кладка блоков вплотную, как на газетной полосе
 const fit=new ResizeObserver(l=>l.forEach(e=>e.target.style.gridRowEnd='span '+Math.ceil((e.target.offsetHeight+10)/4)));
 function fmt(text){const box=el('div','','text');for(const l of text.split('\n')){
   if(l.startsWith('## '))box.append(inline(el('h3'),l.slice(3)));
@@ -62,7 +99,6 @@ function byline(p,date){const d=el('div','','who');
   d.append(p.avatar?img(pub(p.avatar),'ava'):el('span',p.nick[0].toUpperCase(),'ava'));
   const t=el('div');t.append(el('b',p.nick),el('small',`${R[p.role]} · ${new Date(date).toLocaleString('ru-RU')}`));d.append(t);return d}
 
-// реакции и комментарии под постом
 const who='*,profiles(nick,avatar,role)';
 function social(key,likes,talk,open){
   const box=el('div','','social');
@@ -81,12 +117,10 @@ function social(key,likes,talk,open){
   else d.append(el('p','Войди, чтобы комментировать.'));
   box.append(d);return box}
 
-// редактирование и черновики
 function edit(n){const f=q('newsForm'),m=n.body.match(META)||[];f.reset();f.dataset.id=n.id;f.dataset.cover=n.cover||'';
   f.head.value=n.title;f.body.value=n.body.replace(META,'');f.frame.value=m[1]||'thin';f.font.value=m[2]||'serif';f.wide.value=m[3]||'1';
   f.hidden=false;f.dispatchEvent(new Event('input'));f.scrollIntoView()}
 
-// заявки на должность
 async function applications(){
   q('apply').hidden=true;q('apps').replaceChildren();q('myApp').textContent='';if(!me)return;
   const rows=await run(db.from('applications').select('*,profiles(nick,avatar,role)').order('created_at',{ascending:false}));
@@ -100,7 +134,6 @@ async function applications(){
   for(const a of wait){const c=el('article','','era');c.append(byline(a.profiles,a.created_at),el('p',`Хочет стать: ${R[a.role]}`),el('p',a.reason));
     for(const[t,ok]of[['Одобрить',true],['Отклонить',false]])c.append(btn(t,async()=>{await run(db.rpc('decide',{app:a.id,ok}));load()}));q('apps').append(c)}}
 
-// газета: страницы из 12 мест (3 колонки, 4 ряда), место и страница хранятся в первой строке поста
 const COLS=3,CELLS=12,NEED=Math.ceil(CELLS*.6),MARK='__page__';
 let cur=null,pending=null,moving=null,state={pages:1,used:[]};
 const wOf=body=>+((body.match(META)||[])[3]||1);
@@ -114,7 +147,6 @@ function layout(news){
   const put1=(n,p,s)=>{const w=wOf(n.body||'');pages[p]??=[];span(s,w).forEach(i=>pages[p][i]=true);spots.push({n,p,s,w})};
   for(const n of posts){const m=(n.body||'').match(META)||[],p=+m[4]-1,s=+m[5];
     if(m[4]&&m[5]&&p>=0&&fits(pages[p]||[],s,wOf(n.body)))put1(n,p,s);else later.push(n)}
-  // старые посты без места занимают первые свободные
   for(const n of later){let p=0;while(room(pages[p]||[],wOf(n.body||''))===undefined)p++;put1(n,p,room(pages[p]||[],wOf(n.body||'')))}
   return{spots,pages,count:Math.max(1+news.filter(n=>n.title===MARK).length,pages.length)}}
 
@@ -126,7 +158,6 @@ async function feed(){
   const {spots,pages,count}=layout(news);
   if(cur===null||cur>=count||pending)cur=count-1;
   const used=(pages[cur]||[]).slice();
-  // свой же пост при переносе не занимает место
   const skip=pending?.id||moving?.id;
   if(skip)for(const o of spots)if(o.n.id===skip&&o.p===cur)span(o.s,o.w).forEach(i=>used[i]=false);
   state={pages:count,used};
@@ -149,8 +180,7 @@ async function feed(){
     const c=el('div','','slot'+(ok?' free':''));if(ok){c.append(el('span','Поставить сюда'));c.onclick=()=>{if(moving)return movePost(i);pending.slot=i;feed()}}
     cells.push(place(c,i,1))}
   q('newsList').replaceChildren(...cells);
-
-  const nav=el('div','','turn');
+    const nav=el('div','','turn');
   const go=(label,to)=>{const k=btn(label,()=>{cur=to;feed()});k.disabled=!!pending||to<0||to>=count;return k};
   nav.append(go('← Назад',cur-1),el('b',`Страница ${cur+1} из ${count}`),go('Вперёд →',cur+1));
   const last=(pages[count-1]||[]),filled=last.filter(Boolean).length;
@@ -165,7 +195,6 @@ async function feed(){
     btn('Отменить перенос',()=>{moving=null;feed()}));
   q('turn').replaceChildren(nav);
 
-  // черновики и галерея под газетой
   const extra=news.filter(n=>n.status==='draft'&&n.title!==MARK).map(card);
   for(const n of pics){const a=el('article','','post');a.append(byline(n.profiles,n.created_at),el('h2',n.title));
     const f=(await db.storage.from('gallery').createSignedUrl(n.path,3600)).data||{signedUrl:''};
@@ -182,7 +211,6 @@ function stopPick(){pending=null;moving=null}
 async function movePost(slot){
   const m=moving;if(!m||m.busy)return;m.busy=true;
   try{
-    // свежие данные: место могли занять, пост могли изменить
     const news=await run(db.from('news').select('*')),n=news.find(x=>x.id===m.id);
     if(!n){moving=null;toast('Этот пост уже удалён');return feed()}
     const w=wOf(n.body||'');
@@ -197,7 +225,6 @@ async function movePost(slot){
 async function pinPost(){
   const p=pending;if(!p||p.slot===null||p.busy)return;p.busy=true;
   try{
-    // пока выбирал, место мог занять кто-то другой
     const l=layout(await run(db.from('news').select('*')));
     const busy=l.spots.some(o=>o.p===cur&&o.n.id!==p.id&&span(o.s,o.w).some(i=>span(p.slot,p.w).includes(i)));
     if(busy){toast('Это место уже заняли, выбери другое');p.slot=null;await feed();return}
@@ -253,8 +280,22 @@ function editor(form){
   area.before(opts,bar);area.after(el('p','Так будет в газете:'),view);
   form.oninput=show;form.onreset=()=>setTimeout(show);show()}
 
-const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;const form=e.target,b=e.submitter||form.querySelector('button:not([type=button])');
-  b.disabled=true;try{await f(form,e.submitter);form.reset();if(form.dataset.pop)form.hidden=true;await load()}finally{b.disabled=false}};
+const on=(id,f)=>q(id).onsubmit=async e=>{
+  e.preventDefault();
+  if(!db){toast('Сервис авторизации не подключён. Сообщи администратору.');return}
+  const form=e.target,b=e.submitter||form.querySelector('button:not([type=button])');
+  if(b)b.disabled=true;
+  try{
+    await f(form,e.submitter);
+    form.reset();
+    if(form.dataset.pop)form.hidden=true;
+    await load();
+  }catch(error){
+    toast(explainError(error));
+  }finally{
+    if(b)b.disabled=false;
+  }
+};
 for(const[b,f]of[['newNews','newsForm'],['newUpload','upload']])q(b).onclick=()=>q(f).hidden=!q(f).hidden;
 q('google').onclick=()=>db&&db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
 q('out').onclick=async()=>{await db.auth.signOut();load()};
@@ -262,7 +303,14 @@ q('dl').onclick=()=>{const a=document.createElement('a');a.download='passport.pn
 q('avaFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;
   await run(db.rpc('set_avatar',{p:await put('media',file)}));e.target.value='';load()};
 on('pass',f=>run(db.auth.signInWithPassword({email:f.email.value,password:f.password.value})));
-on('reg',async f=>{await run(db.auth.updateUser({password:f.password.value}));await run(db.rpc('claim_nick',{n:f.nick.value}))});
+on('reg',async f=>{
+  const nick=f.nick.value.trim();
+  if(!nick){toast('Введи ник.');f.nick.focus();throw new Error('Пустой ник')}
+  if(!f.password.value){toast('Введи пароль.');f.password.focus();throw new Error('Пустой пароль')}
+  await run(db.auth.updateUser({password:f.password.value}));
+  await run(db.rpc('claim_nick',{n:nick}));
+  toast('Регистрация завершена! Профиль создан.');
+});
 on('roles',f=>run(db.rpc('set_role',{target:f.nick.value,new_role:+f.role.value})));
 editor(q('newsForm'));
 q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.target,id=f.dataset.id;
@@ -291,7 +339,6 @@ q('cancel').onclick=()=>{const f=q('newsForm');delete f.dataset.id;f.reset();f.h
 q('newNews').addEventListener('click',()=>{const f=q('newsForm');if(f.dataset.id){delete f.dataset.id;f.reset();f.hidden=false}});
 on('upload',async f=>{await run(db.from('gallery').insert({path:await put('gallery',f.file.files[0]),title:f.head.value}));alert('Отправлено на модерацию')});
 load();
-// плавное появление всего текста при прокрутке, в том числе новых постов
 const seen=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('show',e.isIntersecting)));
 const SEL='h1,h2,h3,p,small,figure,img,details,form,.card,.btn,.link';
 function reveal(){document.querySelectorAll('.page').forEach(pg=>pg.querySelectorAll(SEL).forEach(e=>{
@@ -300,14 +347,12 @@ function reveal(){document.querySelectorAll('.page').forEach(pg=>pg.querySelecto
   document.querySelectorAll('.era.r').forEach(e=>{e.classList.remove('r','show')})}
 reveal();let queued=0;new MutationObserver(()=>{queued=queued||requestAnimationFrame(()=>{queued=0;reveal()})}).observe(document.body,{childList:true,subtree:true});
 
-// меню-кнопка для телефона
 const nav=document.querySelector('nav'),burger=el('button','☰','burger');
 burger.setAttribute('aria-label','Меню');burger.onclick=()=>nav.classList.toggle('open');
 nav.querySelector('b').after(burger);
 addEventListener('hashchange',()=>nav.classList.remove('open'));
 nav.addEventListener('click',e=>{if(e.target.tagName==='A')nav.classList.remove('open')});
 
-// фон крутится везде, в скрытой вкладке ставится на паузу
 const bg=document.querySelector('video');
 if(bg){bg.muted=true;
   const play=()=>bg.play().catch(()=>{});
