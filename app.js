@@ -143,7 +143,7 @@ const head=(m,w,page,x,y)=>`{{${m[1]||'thin'},${m[2]||'serif'},${w},${page},${x}
 const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
 
 // размер постов каждый выбирает себе, он запоминается в браузере
-let size=1;try{size=+localStorage.getItem('postSize')||1}catch{}
+const size=1,Z=.9;
 const scale=()=>.8*size;
 // x хранится как доля ширины газеты (из 1200), поэтому пост можно ставить от края до края на любом экране
 function arrange(){
@@ -182,9 +182,9 @@ function drag(node,grip,drop){
     const box=q('newsList'),r=node.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
     let moved=false;node.classList.add('lift');
     grip.onpointermove=ev=>{const b=box.getBoundingClientRect();moved=true;
-      const x=Math.max(0,Math.min(ev.clientX-b.left-dx,b.width-r.width)),y=Math.max(0,ev.clientY-b.top-dy);
+      const x=Math.max(0,Math.min(ev.clientX-b.left-dx,b.width-r.width))/Z,y=Math.max(0,ev.clientY-b.top-dy)/Z;
       node.style.left=x+'px';node.style.top=y+'px';[node.dataset.x,node.dataset.y]=spot(node);
-      if(y+r.height+80>box.offsetHeight)box.style.height=y+r.height+200+'px';
+      if(y+r.height/Z+80>box.offsetHeight)box.style.height=y+r.height/Z+200+'px';
       if(ev.clientY>innerHeight-60)scrollBy(0,18);else if(ev.clientY<90)scrollBy(0,-18)};
     grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=grip.onpointerup=null;node.classList.remove('lift');if(moved)drop(+node.dataset.x,+node.dataset.y)}}}
 
@@ -192,7 +192,7 @@ function drag(node,grip,drop){
 let turning=false;
 function sheet(paper){const r=paper.getBoundingClientRect(),c=paper.cloneNode(true),box=el('div','','leaf');
   c.querySelectorAll('.r').forEach(e=>e.classList.remove('r','show'));
-  Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:Math.max(0,Math.min(r.height,innerHeight-r.top))+'px'});
+  Object.assign(box.style,{left:r.left/Z+'px',top:r.top/Z+'px',width:r.width/Z+'px',height:Math.max(0,Math.min(r.height,innerHeight-r.top))/Z+'px'});
   box.append(c);return box}
 function curl(box,from,to){const page=box.firstChild,fold=el('div','','fold'),W=box.offsetWidth;box.append(fold);
   return new Promise(done=>{let start;const step=now=>{start??=now;const k=Math.min(1,(now-start)/900),e=k<.5?4*k*k*k:1-Math.pow(2-2*k,3)/2,
@@ -253,10 +253,7 @@ async function feed(){
   const nav=el('div','','turn');
   const go=(label,to)=>{const k=btn(label,()=>turnTo(to));k.disabled=!!pending||to<0||to>=count;return k};
   
-  const zoom=el('label','Размер постов ','size'),range=el('input');
-  Object.assign(range,{type:'range',min:.6,max:1.6,step:.05,value:size});
-  range.oninput=()=>{size=+range.value;try{localStorage.setItem('postSize',size)}catch{}arrange()};
-  zoom.append(range);nav.append(zoom);
+
   if(pending)nav.append(el('p',pending.locked?'Жми «Закрепить», чтобы сохранить':'Выбери место и жми «Закрепить». Потом передвинуть пост будет нельзя!'),Object.assign(btn('Закрепить',pinPost),{id:'pin'}),
     btn('Вернуться к тексту',()=>{const f=pending.f;pending=null;f.hidden=false;feed()}));
   
@@ -505,3 +502,12 @@ document.head.append(el('style',`
 .write [data-t="> "]{border-left:4px solid;padding-left:8px;font-style:italic}.write [data-t="- "]:before{content:"• "}
 .write [data-t="---"]{border-top:1px solid;min-height:0}.write [data-t="***"]{text-align:center}.write [data-t="***"]:before{content:"❧ ✦ ☙"}
 `));
+
+// масштаб 90% для всех, без изменения
+document.head.append(el('style','html{zoom:.9;touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}#bottom{color:#21170b}'));
+document.querySelector('meta[name=viewport]').content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['Equal','Minus','NumpadAdd','NumpadSubtract','Digit0','Numpad0'].includes(e.code))e.preventDefault()});
+addEventListener('gesturestart',e=>e.preventDefault());
+// листание газет прямо над кнопкой создания поста
+q('newNews').before(q('bottom'));
