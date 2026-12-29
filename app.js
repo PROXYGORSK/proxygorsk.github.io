@@ -137,7 +137,7 @@ async function applications(){
     for(const[t,ok]of[['Одобрить',true],['Отклонить',false]])c.append(btn(t,async()=>{await run(db.rpc('decide',{app:a.id,ok}));load()}));q('apps').append(c)}}
 
 // газета: свободный холст шириной 1200; в первой строке поста {{рамка,шрифт,ширина,страница,x,y}}
-const PW=1200,WIDTH=[0,393,796,1200],MARK='__page__';
+const PW=1200,WIDTH=[0,393,796,1200],MARK='__page__',PAGE=2400;
 let cur=null,pending=null,watch=null;
 const head=(m,w,page,x,y)=>`{{${m[1]||'thin'},${m[2]||'serif'},${w},${page},${x},${y}}}\n`;
 const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
@@ -152,15 +152,23 @@ function arrange(){
   const items=[...box.children].filter(e=>e.classList.contains('post'));
   for(const e of items){const full=e.classList.contains('w-3'),base=e.classList.contains('w-2')?796:393;
     e.style.width=(full?W/s:base)+'px';e.k=full?s:Math.min(s,W/base);e.style.transform=`scale(${e.k})`}
-  const set=(e,x,y)=>{const w=e.offsetWidth*e.k,h=e.offsetHeight*e.k;x=Math.max(0,Math.min(x,W-w));
-    e.style.left=x+'px';e.style.top=y+'px';done.push({x,y,w,h})};
-  for(const e of items.filter(e=>e.dataset.x))set(e,e.dataset.x/PW*W,e.dataset.y*s);
-  // посты без своих координат встают в свободное место сверху вниз
-  for(const e of items.filter(e=>!e.dataset.x)){const w=e.offsetWidth*e.k,h=e.offsetHeight*e.k;let best=null;
-    for(let x=0;x===0||x+w<=W+1;x+=393*s+8){let y=0,o;
-      while((o=done.find(d=>x<d.x+d.w&&x+w>d.x&&y<d.y+d.h&&y+h>d.y)))y=o.y+o.h+8;
-      if(!best||y<best.y)best={x,y}}
-    set(e,best.x,best.y)}
+  // посты не лезут друг на друга: занятое место выталкивает пост вплотную к соседнему
+  const hit=(x,y,w,h)=>done.some(d=>x<d.x+d.w-1&&x+w>d.x+1&&y<d.y+d.h-1&&y+h>d.y+1);
+  const rank2=e=>pending&&e===pending.node?2:e.dataset.x?0:1;
+  for(const e of [...items].sort((a,b)=>rank2(a)-rank2(b))){
+    const w=e.offsetWidth*e.k,h=e.offsetHeight*e.k,free=!e.dataset.x,mine=rank2(e)===2;
+    const X=Math.max(0,Math.min(free?0:e.dataset.x/PW*W,W-w)),Y=free?0:e.dataset.y*s;
+    // высота листа ограничена только для нового поста
+    const max=mine&&!pending.locked?Math.max(PAGE*s*Math.max(1,Math.round(1200*s/W)),h):Infinity;
+    const xs=[X,0,W-w,...done.flatMap(d=>[d.x,d.x+d.w+8,d.x-w-8])],ys=[Y,0,...done.flatMap(d=>[d.y+d.h+8,d.y-h-8])];
+    let best=null;
+    if(mine&&pending.locked)best={x:X,y:Y};
+    else for(const x of xs){if(x<0||x>W-w+1)continue;for(const y of ys){if(y<0||y+h>max+1||hit(x,y,w,h))continue;
+      const score=free?y*1e4+x:(x-X)**2+(y-Y)**2;if(!best||score<best.score)best={x,y,score}}}
+    if(mine){pending.full=!best;e.style.opacity=best?'':'.35';
+      if(q('pin'))q('pin').disabled=!best;if(q('full'))q('full').hidden=!!best}
+    e.style.left=(best?best.x:X)+'px';e.style.top=(best?best.y:Y)+'px';
+    if(best)done.push({x:best.x,y:best.y,w,h})}
   box.style.height=Math.max(700,...done.map(d=>d.y+d.h+(pending?500:80)))+'px'}
 const spot=e=>[Math.round(e.offsetLeft/q('newsList').clientWidth*PW),Math.round(e.offsetTop/scale())];
 const paperMode=()=>document.body.classList.toggle('paper-mode',location.hash==='#news');
@@ -182,19 +190,30 @@ function drag(node,grip,drop){
 
 // переворот листа
 let turning=false;
+function sheet(paper){const r=paper.getBoundingClientRect(),c=paper.cloneNode(true),box=el('div','','leaf');
+  c.querySelectorAll('.r').forEach(e=>e.classList.remove('r','show'));
+  Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:Math.max(0,Math.min(r.height,innerHeight-r.top))+'px'});
+  box.append(c);return box}
+function curl(box,from,to){const page=box.firstChild,fold=el('div','','fold'),W=box.offsetWidth;box.append(fold);
+  return new Promise(done=>{let start;const step=now=>{start??=now;const k=Math.min(1,(now-start)/900),e=k<.5?4*k*k*k:1-Math.pow(2-2*k,3)/2,
+      t=from+(to-from)*e,lean=Math.sin(Math.PI*t)*W*.14,x=W*(1-t),a=x+lean,b=x-lean,d=Math.sin(Math.PI*t)*Math.min(240,W*.3);
+    page.style.clipPath=`polygon(0 0,${a}px 0,${b}px 100%,0 100%)`;
+    fold.style.clipPath=`polygon(${a-d}px 0,${a}px 0,${b}px 100%,${b-d*.7}px 100%)`;
+    fold.style.background=`linear-gradient(90deg,#b8965a ${x-d}px,#fff3d4 ${x-d*.55}px,#e2c588 ${x-d*.15}px,#8a6a38 ${x}px)`;
+    k<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)})}
 async function turnTo(to){
   if(turning)return;turning=true;
-  const paper=q('newsList').closest('.paper'),dir=cur===null||to>cur?1:-1;
-  const flip=(a,b,easing)=>paper.animate?.([a,b],{duration:380,easing,fill:'forwards'});
-  const flat={transform:'perspective(2200px) rotateY(0deg)',filter:'brightness(1)'};
-  const side=d=>({transform:`perspective(2200px) rotateY(${d*90}deg)`,filter:'brightness(.55)'});
+  const paper=q('newsList').closest('.paper'),forward=cur===null||to>cur,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let old,next;
   try{
-    paper.scrollIntoView({behavior:'smooth'});
-    paper.style.transformOrigin=dir>0?'left center':'right center';
-    const out=flip(flat,side(-dir),'ease-in');await out?.finished;
+    paper.scrollIntoView({behavior:'instant'});
+    if(!still){old=sheet(paper);paper.parentElement.append(old)}
     cur=to;await feed();
-    const back=flip(side(-dir),flat,'ease-out');out?.cancel();await back?.finished;back?.cancel();
-  }finally{paper.getAnimations?.().forEach(a=>a.cancel());turning=false}}
+    if(still)return;
+    await new Promise(r=>setTimeout(r,120));
+    if(forward)await curl(old,0,1);
+    else{next=sheet(paper);paper.parentElement.append(next);await curl(next,1,0)}
+  }finally{old?.remove();next?.remove();turning=false}}
 
 async function saveSpot(id,x,y){
   const n=(await run(db.from('news').select('*'))).find(v=>v.id===id);
@@ -223,11 +242,11 @@ async function feed(){
   const cells=posts.filter(n=>pageOf(n)===cur&&n.id!==pending?.id).map(n=>{
     const a=card(n),m=(n.body||'').match(META)||[];
     if(m[6]){a.dataset.x=m[5];a.dataset.y=m[6]}
-    if(rank()>=2&&!pending&&me.id===n.author)drag(a,a.querySelector('.who'),(x,y)=>saveSpot(n.id,x,y));return a});
+    return a});
   if(pending){const g=el('article','','post chosen');dress(g,meta(pending.f),false);
-    g.append(el('p',pending.locked?'Чужой пост останется на своём месте':'✥ Тяни меня','mid'),el('h2',pending.f.head.value),fmt(pending.f.body.value));
+    g.append(el('p',pending.locked?'Пост уже закреплён и останется на месте':'✥ Тяни меня','mid'),el('h2',pending.f.head.value),fmt(pending.f.body.value));
     if(pending.x!==null){g.dataset.x=pending.x;g.dataset.y=pending.y}
-    if(!pending.locked)drag(g,g,(x,y)=>{pending.x=x;pending.y=y;arrange()});pending.node=g;cells.push(g)}
+    if(!pending.locked)drag(g,g,(x,y)=>{pending.x=x;pending.y=y;arrange();[pending.x,pending.y]=spot(g).map(Number);if(!pending.full){g.dataset.x=pending.x;g.dataset.y=pending.y}});pending.node=g;cells.push(g)}
   q('newsList').replaceChildren(...cells);
   watch?.disconnect();watch=new ResizeObserver(()=>requestAnimationFrame(arrange));cells.forEach(c=>watch.observe(c));arrange();
 
@@ -238,10 +257,14 @@ async function feed(){
   Object.assign(range,{type:'range',min:.6,max:1.6,step:.05,value:size});
   range.oninput=()=>{size=+range.value;try{localStorage.setItem('postSize',size)}catch{}arrange()};
   zoom.append(range);nav.append(zoom);
-  if(pending)nav.append(el('p',pending.locked?'Жми «Закрепить», чтобы сохранить':'Перетащи пост куда хочешь и жми «Закрепить»'),btn('Закрепить',pinPost),
+  if(pending)nav.append(el('p',pending.locked?'Жми «Закрепить», чтобы сохранить':'Выбери место и жми «Закрепить». Потом передвинуть пост будет нельзя!'),Object.assign(btn('Закрепить',pinPost),{id:'pin'}),
     btn('Вернуться к тексту',()=>{const f=pending.f;pending=null;f.hidden=false;feed()}));
-  else if(rank()>=2)nav.append(el('p','Свой пост можно двигать: тяни его за строку с ником'));
-  q('turn').replaceChildren(nav);
+  
+  if(pending){const no=el('div','','turn');no.id='full';no.hidden=true;
+    no.append(el('p','⛔ Нет места на этой газете. Некуда поставить пост.'),btn('Положить в новую газету',async()=>{
+      await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));pending.page=count;pending.x=pending.y=null;await feed()}));
+    nav.append(no)}
+  q('turn').replaceChildren(nav);arrange();
   // листание и новая газета внизу
   const low=el('div','','turn');
   low.append(go('← Старая газета',cur-1),el('b',`${cur+1} из ${count}`),go('Новее →',cur+1));
@@ -264,7 +287,7 @@ async function feed(){
   q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow',weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${cur+1} · Цена: бесценно`}
 
 async function pinPost(){
-  const p=pending;if(!p||p.busy)return;p.busy=true;
+  const p=pending;if(!p||p.busy)return;arrange();if(p.full)return toast('Нет места на этой газете.');p.busy=true;
   try{
     const f=p.f,c=f.cover.files[0],n=p.node;
     const m=[0,f.frame.value,f.font.value];
@@ -312,18 +335,52 @@ async function load(){
 // редактор постов
 const pick=(label,name,opts)=>{const l=el('label',label+' '),o=el('select');o.name=name;for(const[v,t]of opts){const x=el('option',t);x.value=v;o.append(x)}l.append(o);return l};
 const meta=f=>`{{${f.frame.value},${f.font.value},${f.wide.value}}}\n`;
+const KINDS=[['','Обычный'],['## ','Подзаголовок'],['!! ','Крупно'],[':: ','По центру'],['[] ','В рамке'],['> ','Цитата'],['- ','Список']];
+function line(t,text){const d=el('div');d.dataset.t=t;
+  if(t==='---'||t==='***'){d.contentEditable='false';return d}
+  inline(d,text);if(!d.textContent)d.replaceChildren(el('br'));return d}
+function toLines(text){return text.split('\n').map(l=>{if(l==='---'||l==='***')return line(l,'');
+  const k=KINDS.find(k=>k[0]&&l.startsWith(k[0]));return line(k?k[0]:'',k?l.slice(k[0].length):l)})}
+function toText(root){const out=[];let parts=[];
+  const flush=t=>{let s='';for(const[m,v]of parts){const[,a,mid,z]=v.match(/^(\s*)([\s\S]*?)(\s*)$/);s+=m&&mid?a+m+mid+m+z:v}out.push(t+s);parts=[]};
+  const walk=(n,m,t)=>{if(n.nodeType===3){const v=n.data.replace(/\n/g,' '),last=parts.at(-1);if(last&&last[0]===m)last[1]+=v;else parts.push([m,v]);return}
+    if(n.nodeName==='BR'){if(n.nextSibling)flush(t);return}
+    const st=n.style||{},g=n.nodeName,mk=g==='MARK'||m==='=='?'==':g==='B'||g==='STRONG'||+st.fontWeight>500||st.fontWeight==='bold'||m==='**'?'**':g==='I'||g==='EM'||st.fontStyle==='italic'?'*':m;
+    n.childNodes.forEach(c=>walk(c,mk,t))};
+  for(const n of root.childNodes){const t=n.dataset?.t||'';
+    if(t==='---'||t==='***'){if(parts.length)flush('');out.push(t);continue}
+    if(n.nodeName==='DIV'||n.nodeName==='P'){if(parts.length)flush('');walk(n,'',t);flush(t)}else walk(n,'','')}
+  if(parts.length)flush('');return out.join('\n')}
 function editor(form){
-  const area=form.querySelector('textarea'),view=el('div','','paper preview'),bar=el('div','','bar'),opts=el('div','','bar');
-  const show=()=>{const a=el('article','','post');dress(a,meta(form),false);
-    a.append(el('h2',form.head.value||'Заголовок'),fmt(area.value));view.replaceChildren(a)};
+  const area=form.querySelector('textarea'),wrap=el('div','','write'),tools=el('div','','tools'),opts=el('div','','bar'),
+    view=el('div','','paper preview'),card=el('article','','post'),title=el('h2'),box=el('div','','text');
+  area.required=false;area.hidden=true;box.contentEditable='true';box.setAttribute('aria-label','Текст поста');
+  const sync=()=>area.value=toText(box);
+  const paint=()=>{card.className='post';dress(card,meta(form),false);title.textContent=form.head.value||'Заголовок'};
+  const fill=()=>{box.replaceChildren(...toLines(area.value));paint()};
+  const current=()=>{let n=getSelection().anchorNode;if(!n||!box.contains(n)||n===box)return null;while(n.parentNode!==box)n=n.parentNode;
+    if(n.nodeType===3){const d=el('div');n.replaceWith(d);d.append(n);n=d}return n};
+  const tool=(label,f,cls)=>{const k=el('button',label,cls);k.type='button';k.onmousedown=e=>e.preventDefault();
+    k.onclick=()=>{if(!box.contains(getSelection().anchorNode)){box.focus();getSelection().selectAllChildren(box);getSelection().collapseToEnd()}f();sync()};tools.append(k)};
+  tool('Жирный',()=>document.execCommand('bold'),'b');
+  tool('Курсив',()=>document.execCommand('italic'),'i');
+  tool('Маркер',()=>{const s=getSelection();if(s.isCollapsed)return toast('Сначала выдели слово, потом нажми «Маркер».');
+    const r=s.getRangeAt(0),up=(r.startContainer.parentElement).closest('mark');
+    if(up){up.replaceWith(...up.childNodes);return}
+    const m=el('mark');m.textContent=r.toString();r.deleteContents();r.insertNode(m)},'m');
+  tools.append(el('i','','gap'));
+  for(const[t,label]of KINDS)tool(label,()=>{const l=current();if(l)l.dataset.t=t});
+  for(const[t,label]of[['---','— Черта —'],['***','❧ Узор']])tool(label,()=>{const l=current(),d=line(t,''),after=line('','');l?l.after(d):box.append(d);d.after(after);getSelection().collapse(after,0)});
   opts.append(pick('Рамка','frame',[['thin','Тонкая'],['double','Двойная'],['bold','Жирная'],['dash','Пунктир'],['ornament','Узорная'],['dark','Чёрная']]),
     pick('Шрифт заголовка','font',[['serif','Классика'],['poster','Афиша'],['old','Старинный'],['italic','Курсивный']]),
     pick('Ширина','wide',[['1','Колонка'],['2','Две колонки'],['3','Вся полоса']]));
-  for(const[label,a,b]of[['Жирный','**','**'],['Курсив','*','*'],['Выделить','==','=='],['Крупная строка','\n!! ',''],['Подзаголовок','\n## ',''],['По центру','\n:: ',''],['Объявление в рамке','\n[] ',''],['Цитата','\n> ',''],['Список','\n- ',''],['Черта','\n---\n',''],['Узор','\n***\n','']]){
-    const k=btn(label,()=>{const s=area.selectionStart,e=area.selectionEnd;area.setRangeText(a+area.value.slice(s,e)+b,s,e);
-      area.focus();area.selectionStart=s+a.length;area.selectionEnd=e+a.length;show()});k.type='button';bar.append(k)}
-  area.before(opts,bar);area.after(el('p','Так будет в газете:'),view);
-  form.oninput=show;form.onreset=()=>setTimeout(show);show()}
+  box.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))});
+  box.addEventListener('keyup',e=>{if(e.key==='Enter'&&!e.shiftKey){const l=current();if(l&&l.dataset.t!=='- ')l.dataset.t='';sync()}});
+  card.append(title,box);view.append(card);wrap.append(tools,view);area.before(opts);area.after(wrap);
+  form.oninput=e=>{if(e.target===box){sync()}else if(e.target===form)fill();else paint()};
+  form.onreset=()=>setTimeout(fill);
+  form.addEventListener('submit',e=>{sync();if(!area.value.trim()){e.preventDefault();e.stopImmediatePropagation();toast('Напиши текст поста.')}});
+  fill()}
 
 const on=(id,f)=>q(id).onsubmit=async e=>{
   e.preventDefault();
@@ -371,14 +428,14 @@ q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.targ
     await run(id?db.from('news').update(row).eq('id',id):db.from('news').insert(row));delete f.dataset.id;f.reset();f.hidden=true;return load()}
   const old=id&&f.dataset.x;
   pending={f,id,x:old?+f.dataset.x:null,y:old?+f.dataset.y:null,page:id&&f.dataset.page?+f.dataset.page-1:null,
-    locked:!!id&&f.dataset.author!==me.id};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
+    locked:!!id&&(f.dataset.author!==me.id||!!old)};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
 q('newNews').textContent='✏️ Написать в газету';q('newUpload').textContent='🖼 Выложить фото или видео';
 {const f=q('newsForm'),area=f.body,step=(at,t)=>at.before(el('b',t,'step'));
 f.prepend(el('p','Заполни заголовок и текст, потом нажми «Дальше». Всё остальное по желанию.','step'));
-step(f.head,'1. Заголовок');step(area,'3. Текст');area.placeholder='Напиши здесь, о чём новость';
+step(f.head,'1. Заголовок');step(area,'3. Текст');
 step(f.cover.closest('p'),'2. Картинка (если нужна)');
 const d=el('details'),tools=[...f.querySelectorAll('.bar')];
-d.append(el('summary','🎨 Украсить (необязательно)'),el('p','Чтобы выделить слово: выдели его в тексте и нажми кнопку.'),...tools);area.after(d);
+d.append(el('summary','🎨 Рамка, шрифт и ширина (необязательно)'),...tools);f.querySelector('.write').after(d);
 f.querySelector('[value=pub]').textContent='Дальше: выбрать место →';
 f.querySelector('[value=draft]').textContent='Сохранить на потом';
 for(const[b,id]of[['newNews','newsForm'],['newUpload','upload']])q(b).addEventListener('click',()=>{if(!q(id).hidden)q(id).scrollIntoView({behavior:'smooth'})});}
@@ -436,3 +493,15 @@ if(bg){bg.muted=true;
   play();
   document.addEventListener('visibilitychange',()=>document.hidden?bg.pause():play());
   document.addEventListener('pointerdown',play,{once:true});}
+
+document.head.append(el('style',`
+.leaf{position:fixed;z-index:1;overflow:hidden;pointer-events:none}.leaf>.paper{position:absolute;inset:0 0 auto}.fold{position:absolute;inset:0;filter:drop-shadow(0 0 14px #0009)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.tools button{font:inherit;font-size:15px;min-height:40px;padding:4px 12px;background:#26262a;color:#fff;border:1px solid #a40507;cursor:pointer}
+.tools button:hover{background:#a40507}.tools .b{font-weight:700}.tools .i{font-style:italic}.tools .m{text-decoration:underline 4px #a40507}.tools .gap{width:100%}
+#newsForm .preview{max-width:640px;margin:8px auto}#newsForm .text{columns:auto!important;min-height:160px;outline:2px dashed #a4050766;padding:8px;cursor:text;text-align:left}
+.write .text div{margin:0 0 6px;min-height:1.3em}.write [data-t="## "]{font:700 19px 'Old Standard TT',serif;text-align:center}
+.write [data-t="!! "]{font:700 24px/1.15 'Oswald',sans-serif;text-align:center;text-transform:uppercase;border-block:3px double}
+.write [data-t=":: "]{text-align:center}.write [data-t="[] "]{border:2px solid;padding:6px;text-align:center;font-weight:700}
+.write [data-t="> "]{border-left:4px solid;padding-left:8px;font-style:italic}.write [data-t="- "]:before{content:"• "}
+.write [data-t="---"]{border-top:1px solid;min-height:0}.write [data-t="***"]{text-align:center}.write [data-t="***"]:before{content:"❧ ✦ ☙"}
+`));
