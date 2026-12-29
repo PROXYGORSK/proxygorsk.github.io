@@ -233,7 +233,7 @@ async function feed(){
 
   const nav=el('div','','turn');
   const go=(label,to)=>{const k=btn(label,()=>turnTo(to));k.disabled=!!pending||to<0||to>=count;return k};
-  nav.append(go('← Назад',cur-1),el('b',`Страница ${cur+1} из ${count}`),go('Вперёд →',cur+1));
+  
   const zoom=el('label','Размер постов ','size'),range=el('input');
   Object.assign(range,{type:'range',min:.6,max:1.6,step:.05,value:size});
   range.oninput=()=>{size=+range.value;try{localStorage.setItem('postSize',size)}catch{}arrange()};
