@@ -141,23 +141,27 @@ let cur=null,pending=null,watch=null;
 const head=(m,w,page,x,y)=>`{{${m[1]||'thin'},${m[2]||'serif'},${w},${page},${x},${y}}}\n`;
 const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
 
+// размер постов каждый выбирает себе, он запоминается в браузере
+let size=1;try{size=+localStorage.getItem('postSize')||1}catch{}
+const scale=()=>.8*size;
+// x хранится как доля ширины газеты (из 1200), поэтому пост можно ставить от края до края на любом экране
 function arrange(){
-  const box=q('newsList'),wrap=box.parentElement;if(!box.offsetParent)return;
-  const z=Math.min(.8,Math.max(.6,(outerWidth-40)/PW));
-  const zoomOk=window.CSS?.supports?.('zoom','1');if(zoomOk)box.style.zoom=z;
-  const items=[...box.children].filter(e=>e.classList.contains('post')),done=[];
-  const rect=(e,x,y)=>({x,y,w:e.offsetWidth,h:e.offsetHeight});
-  const set=(e,x,y)=>{e.style.left=x+'px';e.style.top=y+'px';done.push(rect(e,x,y))};
-  for(const e of items.filter(e=>e.dataset.x))set(e,+e.dataset.x,+e.dataset.y);
+  const box=q('newsList');if(!box.offsetParent)return;
+  const W=box.clientWidth,s=scale(),done=[];
+  const items=[...box.children].filter(e=>e.classList.contains('post'));
+  for(const e of items){const full=e.classList.contains('w-3'),base=e.classList.contains('w-2')?796:393;
+    e.style.width=(full?W/s:base)+'px';e.k=full?s:Math.min(s,W/base);e.style.transform=`scale(${e.k})`}
+  const set=(e,x,y)=>{const w=e.offsetWidth*e.k,h=e.offsetHeight*e.k;x=Math.max(0,Math.min(x,W-w));
+    e.style.left=x+'px';e.style.top=y+'px';done.push({x,y,w,h})};
+  for(const e of items.filter(e=>e.dataset.x))set(e,e.dataset.x/PW*W,e.dataset.y*s);
   // посты без своих координат встают в свободное место сверху вниз
-  for(const e of items.filter(e=>!e.dataset.x)){let best=null;
-    for(let x=0;x+e.offsetWidth<=PW+1;x+=403){let y=0,o;
-      while((o=done.find(d=>x<d.x+d.w&&x+e.offsetWidth>d.x&&y<d.y+d.h&&y+e.offsetHeight>d.y)))y=o.y+o.h+10;
+  for(const e of items.filter(e=>!e.dataset.x)){const w=e.offsetWidth*e.k,h=e.offsetHeight*e.k;let best=null;
+    for(let x=0;x===0||x+w<=W+1;x+=393*s+8){let y=0,o;
+      while((o=done.find(d=>x<d.x+d.w&&x+w>d.x&&y<d.y+d.h&&y+h>d.y)))y=o.y+o.h+8;
       if(!best||y<best.y)best={x,y}}
     set(e,best.x,best.y)}
-  box.style.height=Math.max(1000,...done.map(d=>d.y+d.h+(pending?600:100)))+'px';
-  // старые браузеры без zoom
-  if(!zoomOk)Object.assign(box.style,{transform:`scale(${z})`,transformOrigin:'0 0',marginLeft:Math.max(0,(wrap.clientWidth-PW*z)/2)+'px',marginRight:PW*(z-1)+'px',marginBottom:parseFloat(box.style.height)*(z-1)+'px'})}
+  box.style.height=Math.max(700,...done.map(d=>d.y+d.h+(pending?500:80)))+'px'}
+const spot=e=>[Math.round(e.offsetLeft/q('newsList').clientWidth*PW),Math.round(e.offsetTop/scale())];
 const paperMode=()=>document.body.classList.toggle('paper-mode',location.hash==='#news');
 addEventListener('hashchange',paperMode);paperMode();
 addEventListener('resize',arrange);addEventListener('hashchange',()=>setTimeout(arrange));
@@ -166,12 +170,12 @@ addEventListener('resize',arrange);addEventListener('hashchange',()=>setTimeout(
 function drag(node,grip,drop){
   grip.classList.add('grip');
   grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);
-    const box=q('newsList'),k=box.getBoundingClientRect().width/PW,r=node.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+    const box=q('newsList'),r=node.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
     let moved=false;node.classList.add('lift');
     grip.onpointermove=ev=>{const b=box.getBoundingClientRect();moved=true;
-      const x=Math.round(Math.min(Math.max(0,(ev.clientX-b.left-dx)/k),PW-node.offsetWidth)),y=Math.round(Math.max(0,(ev.clientY-b.top-dy)/k));
-      node.dataset.x=x;node.dataset.y=y;node.style.left=x+'px';node.style.top=y+'px';
-      if(y+node.offsetHeight+100>box.offsetHeight)box.style.height=y+node.offsetHeight+300+'px';
+      const x=Math.max(0,Math.min(ev.clientX-b.left-dx,b.width-r.width)),y=Math.max(0,ev.clientY-b.top-dy);
+      node.style.left=x+'px';node.style.top=y+'px';[node.dataset.x,node.dataset.y]=spot(node);
+      if(y+r.height+80>box.offsetHeight)box.style.height=y+r.height+200+'px';
       if(ev.clientY>innerHeight-60)scrollBy(0,18);else if(ev.clientY<90)scrollBy(0,-18)};
     grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=grip.onpointerup=null;node.classList.remove('lift');if(moved)drop(+node.dataset.x,+node.dataset.y)}}}
 
@@ -213,7 +217,11 @@ async function feed(){
   const nav=el('div','','turn');
   const go=(label,to)=>{const k=btn(label,()=>{cur=to;feed()});k.disabled=!!pending||to<0||to>=count;return k};
   nav.append(go('← Назад',cur-1),el('b',`Страница ${cur+1} из ${count}`),go('Вперёд →',cur+1));
-  const area=[...q('newsList').children].reduce((s,e)=>s+e.offsetWidth*e.offsetHeight,0);
+  const area=[...q('newsList').children].reduce((s,e)=>s+(e.classList.contains('w-3')?PW:e.offsetWidth)*e.offsetHeight,0);
+  const zoom=el('label','Размер постов ','size'),range=el('input');
+  Object.assign(range,{type:'range',min:.6,max:1.6,step:.05,value:size});
+  range.oninput=()=>{size=+range.value;try{localStorage.setItem('postSize',size)}catch{}arrange()};
+  zoom.append(range);nav.append(zoom);
   if(rank()>=2&&cur===count-1&&area>=PW*1600*.6)nav.append(btn('Создать новую страницу',async()=>{
     await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));cur=null;if(pending)pending.x=null;await feed()}));
   if(pending)nav.append(el('p','Перетащи пост куда хочешь и жми «Закрепить»'),btn('Закрепить',pinPost),
@@ -238,7 +246,7 @@ async function pinPost(){
   try{
     const f=p.f,c=f.cover.files[0],n=p.node;
     const m=[0,f.frame.value,f.font.value];
-    const row={title:f.head.value,body:head(m,f.wide.value,cur+1,Math.round(n.offsetLeft),Math.round(n.offsetTop))+f.body.value,status:'published',cover:c?await put('media',c):(p.id&&f.dataset.cover)||null};
+    const row={title:f.head.value,body:head(m,f.wide.value,cur+1,...spot(n))+f.body.value,status:'published',cover:c?await put('media',c):(p.id&&f.dataset.cover)||null};
     await run(p.id?db.from('news').update(row).eq('id',p.id):db.from('news').insert(row));
     pending=null;delete f.dataset.id;f.reset();await feed();
   }finally{p.busy=false}}
@@ -347,11 +355,15 @@ document.head.append(el('style',`
 body.paper-mode{background:#e8cf97;padding-bottom:0}
 body.paper-mode #bg{display:none}
 #news section{max-width:none;padding:0;background:#e8cf97}#news section>p{margin:0;padding:6px;background:#e8cf97}
-#news .paper{margin:0;padding:10px 6px;box-shadow:none;overflow-x:auto}
+#news .paper{margin:0;padding:10px 6px;box-shadow:none;overflow:hidden}
 #news .paper:not(#extra):not(.preview){min-height:100vh}
 #news section>form{background:#0b0b0c;padding:14px;margin:0}
-#newsList{display:block;position:relative;width:1200px;margin:0 auto}
-#newsList .post{position:absolute;box-sizing:border-box;width:393px}
+#newsList{display:block;position:relative;width:100%}
+#newsList .post{position:absolute;box-sizing:border-box;width:393px;transform-origin:0 0}
+.size{width:100%;text-align:center;font-size:15px}.size input{vertical-align:middle;width:min(260px,60%);accent-color:#a40507}
+.paper .mast h1{font-size:clamp(26px,5vw,68px)}
+#newsList .post .text{font-size:14px}#newsList .post h2{font-size:24px}#newsList .post.w-2 h2{font-size:28px}#newsList .post.w-3 h2{font-size:34px}
+.turn{font-size:16px}.turn .btn{font-size:15px;padding:6px 14px}
 #newsList .post:not(.f-dark){background:#f2dfb0}#newsList .f-dark{background:#21170b}#newsList .post.w-2{width:796px}#newsList .post.w-3{width:1200px}
 .paper .cover{height:auto!important;max-height:none!important;object-fit:contain!important}
 .grip{cursor:grab;touch-action:none;user-select:none}
