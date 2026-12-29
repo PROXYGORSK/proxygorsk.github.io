@@ -1,0 +1,48 @@
+*** Begin Patch
+*** Update File: app.js
+@@
+ let toastTimer;
+ function toast(msg){let t=q('toast');if(!t){t=el('div');t.id='toast';t.setAttribute('role','alert');document.body.append(t)}
+   t.textContent=/fetch|network|abort|load failed/i.test(msg)?'Нет связи с сервером. Проверь интернет, блокировщик или включи VPN и обнови страницу.':msg;
+   t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,7000)}
+-addEventListener('unhandledrejection',e=>{e.preventDefault();toast(String(e.reason?.message||e.reason))});
++// Переводим частые ошибки Supabase в понятные сообщения.
++function explainError(error){
++  const raw=String(error?.message||error?.error_description||error||'Неизвестная ошибка');
++  const code=String(error?.code||'').toLowerCase();
++  const msg=raw.toLowerCase();
++  if(/failed to fetch|network|load failed|aborterror|timeout/.test(msg))
++    return 'Не удалось связаться с сервером. Проверьте интернет, отключите блокировщик/VPN и попробуйте ещё раз.';
++  if(code==='user_already_exists'||/user already registered|already been registered|already exists/.test(msg))
++    return 'Аккаунт с этой почтой уже существует. Попробуйте войти вместо регистрации.';
++  if(code==='email_address_invalid'||/invalid email|email address is invalid/.test(msg))
++    return 'Почта указана неверно. Проверьте адрес и попробуйте снова.';
++  if(code==='weak_password'||/password.*(weak|short|at least)|should be at least/.test(msg))
++    return 'Пароль слишком простой или короткий. Используйте более длинный пароль (не менее 6 символов).';
++  if(/over_email_send_rate_limit|email rate limit|too many requests/.test(msg))
++    return 'Слишком много попыток регистрации. Подождите немного и попробуйте снова.';
++  if(/email_not_confirmed/.test(msg))
++    return 'Почта ещё не подтверждена. Откройте письмо от Supabase и подтвердите адрес.';
++  if(/invalid login credentials/.test(msg))
++    return 'Неверная почта или пароль. Проверьте данные либо зарегистрируйтесь.';
++  if(/duplicate key|unique constraint|profiles_nick.*unique/.test(msg))
++    return 'Этот ник уже занят. Придумайте другой ник.';
++  if(/claim_nick|function.*not found|could not find the function/.test(msg))
++    return 'Не удалось создать профиль. Возможно, на сервере отсутствует или сломана функция регистрации (claim_nick). Сообщите администратору.';
++  if(/row-level security|permission denied|not allowed/.test(msg))
++    return 'Сервер запретил регистрацию или создание профиля. Проверьте права доступа Supabase (RLS).';
++  if(/invalid.*token|session.*missing|session.*expired/.test(msg))
++    return 'Сессия регистрации истекла. Обновите страницу и начните регистрацию заново.';
++  return 'Не удалось завершить регистрацию: '+raw;
++}
++addEventListener('unhandledrejection',e=>{e.preventDefault();toast(explainError(e.reason))});
+@@
+-async function run(p){const{data,error}=await p;if(error){toast(error.message);throw error}return data}
++async function run(p){const{data,error}=await p;if(error){toast(explainError(error));throw error}return data}
+@@
+ const on=(id,f)=>q(id).onsubmit=async e=>{e.preventDefault();if(!db)return;const form=e.target,b=e.submitter||form.querySelector('button:not([type=button])');
+-  b.disabled=true;try{await f(form,e.submitter);form.reset();if(form.dataset.pop)form.hidden=true;await load()}finally{b.disabled=false}};
++  b.disabled=true;try{await f(form,e.submitter);form.reset();if(form.dataset.pop)form.hidden=true;await load()}
++  catch(error){toast(explainError(error))}
++  finally{b.disabled=false}};
+*** End Patch
