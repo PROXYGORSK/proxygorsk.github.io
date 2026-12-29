@@ -169,3 +169,32 @@ function stream(){const t=$('tw');if(location.hash==='#streamer'){if(!t.src)t.sr
 addEventListener('hashchange',stream);stream();
 </script><script src="supabase.js"></script><script src="app.js"></script>
 </body></html>
+/* Фикс положения часов */
+nav {
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+nav #clock {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  order: 0;
+}
+
+/* Мобильная версия */
+@media (max-width: 760px) {
+  nav {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  nav #clock {
+    order: 2;
+    flex: 0 0 100%;
+    width: 100%;
+    margin: 4px 0 0;
+    text-align: center;
+  }
+}
