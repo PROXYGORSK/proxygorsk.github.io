@@ -209,8 +209,10 @@ nav.querySelector('b').after(burger);
 addEventListener('hashchange',()=>nav.classList.remove('open'));
 nav.addEventListener('click',e=>{if(e.target.tagName==='A')nav.classList.remove('open')});
 
-// фон не крутится на телефонах, при экономии трафика и в скрытой вкладке
+// фон крутится везде, в скрытой вкладке ставится на паузу
 const bg=document.querySelector('video');
-if(bg){const lite=matchMedia('(max-width:760px),(prefers-reduced-motion:reduce)').matches||navigator.connection?.saveData;
-  if(lite){bg.autoplay=false;bg.pause()}
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)bg.pause();else if(!lite)bg.play().catch(()=>{})})}
+if(bg){bg.muted=true;
+  const play=()=>bg.play().catch(()=>{});
+  play();
+  document.addEventListener('visibilitychange',()=>document.hidden?bg.pause():play());
+  document.addEventListener('pointerdown',play,{once:true});}
