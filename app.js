@@ -143,7 +143,7 @@ const head=(m,w,page,x,y)=>`{{${m[1]||'thin'},${m[2]||'serif'},${w},${page},${x}
 const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
 
 // размер постов каждый выбирает себе, он запоминается в браузере
-const size=1,Z=.9;
+const size=1.25,Z=.9;
 const scale=()=>.8*size;
 // x хранится как доля ширины газеты (из 1200), поэтому пост можно ставить от края до края на любом экране
 function arrange(){
@@ -511,3 +511,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['Equal','Minus','Nump
 addEventListener('gesturestart',e=>e.preventDefault());
 // листание газет прямо над кнопкой создания поста
 q('newNews').before(q('bottom'));
+
+// крупнее текст в газете, чтобы легче читалось
+document.head.append(el('style',`#newsList .post .text{font-size:18px;line-height:1.45;text-align:left}#newsList .post h2{font-size:28px}#newsList .post.w-2 h2{font-size:34px}#newsList .post.w-3 h2{font-size:42px}
+#newsList .post .who{font-size:15px}#newsList .post .text .banner{font-size:28px}#newsList .post .text h3{font-size:22px}`));
