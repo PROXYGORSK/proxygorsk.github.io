@@ -180,6 +180,22 @@ function drag(node,grip,drop){
       if(ev.clientY>innerHeight-60)scrollBy(0,18);else if(ev.clientY<90)scrollBy(0,-18)};
     grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=grip.onpointerup=null;node.classList.remove('lift');if(moved)drop(+node.dataset.x,+node.dataset.y)}}}
 
+// переворот листа
+let turning=false;
+async function turnTo(to){
+  if(turning)return;turning=true;
+  const paper=q('newsList').closest('.paper'),dir=cur===null||to>cur?1:-1;
+  const flip=(a,b,easing)=>paper.animate?.([a,b],{duration:380,easing,fill:'forwards'});
+  const flat={transform:'perspective(2200px) rotateY(0deg)',filter:'brightness(1)'};
+  const side=d=>({transform:`perspective(2200px) rotateY(${d*90}deg)`,filter:'brightness(.55)'});
+  try{
+    paper.scrollIntoView({behavior:'smooth'});
+    paper.style.transformOrigin=dir>0?'left center':'right center';
+    const out=flip(flat,side(-dir),'ease-in');await out?.finished;
+    cur=to;await feed();
+    const back=flip(side(-dir),flat,'ease-out');out?.cancel();await back?.finished;back?.cancel();
+  }finally{paper.getAnimations?.().forEach(a=>a.cancel());turning=false}}
+
 async function saveSpot(id,x,y){
   const n=(await run(db.from('news').select('*'))).find(v=>v.id===id);
   if(!n){toast('Этот пост уже удалён');return feed()}
@@ -216,19 +232,24 @@ async function feed(){
   watch?.disconnect();watch=new ResizeObserver(()=>requestAnimationFrame(arrange));cells.forEach(c=>watch.observe(c));arrange();
 
   const nav=el('div','','turn');
-  const go=(label,to)=>{const k=btn(label,()=>{cur=to;feed()});k.disabled=!!pending||to<0||to>=count;return k};
+  const go=(label,to)=>{const k=btn(label,()=>turnTo(to));k.disabled=!!pending||to<0||to>=count;return k};
   nav.append(go('← Назад',cur-1),el('b',`Страница ${cur+1} из ${count}`),go('Вперёд →',cur+1));
-  const area=[...q('newsList').children].reduce((s,e)=>s+(e.classList.contains('w-3')?PW:e.offsetWidth)*e.offsetHeight,0);
   const zoom=el('label','Размер постов ','size'),range=el('input');
   Object.assign(range,{type:'range',min:.6,max:1.6,step:.05,value:size});
   range.oninput=()=>{size=+range.value;try{localStorage.setItem('postSize',size)}catch{}arrange()};
   zoom.append(range);nav.append(zoom);
-  if(rank()>=2&&cur===count-1&&area>=PW*1600*.6)nav.append(btn('Создать новую страницу',async()=>{
-    await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));cur=null;if(pending)pending.x=null;await feed()}));
   if(pending)nav.append(el('p',pending.locked?'Жми «Закрепить», чтобы сохранить':'Перетащи пост куда хочешь и жми «Закрепить»'),btn('Закрепить',pinPost),
     btn('Вернуться к тексту',()=>{const f=pending.f;pending=null;f.hidden=false;feed()}));
   else if(rank()>=2)nav.append(el('p','Свой пост можно двигать: тяни его за строку с ником'));
   q('turn').replaceChildren(nav);
+  // листание и новая газета внизу
+  const low=el('div','','turn');
+  low.append(go('← Старая газета',cur-1),el('b',`${cur+1} из ${count}`),go('Новее →',cur+1));
+  if(rank()>=2){const fresh=btn('Новая газета',async()=>{fresh.disabled=true;
+      await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));await turnTo(count)});
+    // пока последняя газета пустая, ещё одну не создаём
+    fresh.disabled=!!pending||!posts.some(n=>pageOf(n)===count-1);low.append(fresh)}
+  q('bottom').replaceChildren(low);
 
   const extra=news.filter(n=>n.status==='draft'&&n.title!==MARK).map(card);
   for(const n of pics){const a=el('article','','post');a.append(byline(n.profiles,n.created_at),el('h2',n.title));
@@ -351,6 +372,8 @@ q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.targ
   const old=id&&f.dataset.x;
   pending={f,id,x:old?+f.dataset.x:null,y:old?+f.dataset.y:null,page:id&&f.dataset.page?+f.dataset.page-1:null,
     locked:!!id&&f.dataset.author!==me.id};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
+q('newNews').textContent='Создать пост';
+q('newsList').after(el('div'));q('newsList').nextSibling.id='bottom';
 q('newsList').before(el('div'));q('newsList').previousSibling.id='turn';
 q('newsList').closest('.paper').after(el('div'));q('newsList').closest('.paper').nextSibling.id='extra';q('extra').className='paper';
 q('cancel').addEventListener('click',()=>{pending=null;if(db)feed()});
