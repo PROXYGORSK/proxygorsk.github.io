@@ -81,7 +81,7 @@ function img(src,cls){const i=el('img','',cls);i.loading='lazy';i.decoding='asyn
 function inline(node,t){for(const p of t.split(/(\*\*[^*]+\*\*|\*[^*]+\*|==[^=]+==)/)){
   const m=p.startsWith('**')?['b',2]:p.startsWith('==')?['mark',2]:p.startsWith('*')&&p.length>2?['i',1]:null;
   node.append(m?el(m[0],p.slice(m[1],-m[1])):p)}return node}
-const META=/^\{\{(\w*),(\w*),(\w*)(?:,(\d*),(\d*))?\}\}\n?/;
+const META=/^\{\{(\w*),(\w*),(\w*)(?:,(\d*),(\d*)(?:,(\d*))?)?\}\}\n?/;
 function dress(a,body,lead){const m=body.match(META)||[];a.classList.add('f-'+(m[1]||'thin'),'t-'+(m[2]||'serif'),'w-'+(m[3]||(lead?'3':'1')));return body.replace(META,'')}
 const fit=new ResizeObserver(l=>l.forEach(e=>e.target.style.gridRowEnd='span '+Math.ceil((e.target.offsetHeight+10)/4)));
 function fmt(text){const box=el('div','','text');for(const l of text.split('\n')){
@@ -118,6 +118,7 @@ function social(key,likes,talk,open){
   box.append(d);return box}
 
 function edit(n){const f=q('newsForm'),m=n.body.match(META)||[];f.reset();f.dataset.id=n.id;f.dataset.cover=n.cover||'';
+  f.dataset.page=n.status==='draft'?'':m[4]||'';f.dataset.x=n.status==='draft'||!m[6]?'':m[5];f.dataset.y=m[6]||'';
   f.head.value=n.title;f.body.value=n.body.replace(META,'');f.frame.value=m[1]||'thin';f.font.value=m[2]||'serif';f.wide.value=m[3]||'1';
   f.hidden=false;f.dispatchEvent(new Event('input'));f.scrollIntoView()}
 
@@ -134,65 +135,85 @@ async function applications(){
   for(const a of wait){const c=el('article','','era');c.append(byline(a.profiles,a.created_at),el('p',`Хочет стать: ${R[a.role]}`),el('p',a.reason));
     for(const[t,ok]of[['Одобрить',true],['Отклонить',false]])c.append(btn(t,async()=>{await run(db.rpc('decide',{app:a.id,ok}));load()}));q('apps').append(c)}}
 
-const COLS=3,CELLS=12,NEED=Math.ceil(CELLS*.6),MARK='__page__';
-let cur=null,pending=null,moving=null,state={pages:1,used:[]};
-const wOf=body=>+((body.match(META)||[])[3]||1);
-const span=(s,w)=>[...Array(w)].map((_,i)=>s+i);
-const fits=(used,s,w)=>s%COLS+w<=COLS&&s+w<=CELLS&&span(s,w).every(i=>!used[i]);
-const room=(used,w)=>[...Array(CELLS).keys()].find(s=>fits(used,s,w));
-function place(node,s,w){node.style.gridColumn=`${s%COLS+1} / span ${w}`;node.style.gridRow=String(Math.floor(s/COLS)+1);node.style.order=s;return node}
-function layout(news){
-  const posts=news.filter(n=>n.title!==MARK&&n.status!=='draft').sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
-  const pages=[],spots=[],later=[];
-  const put1=(n,p,s)=>{const w=wOf(n.body||'');pages[p]??=[];span(s,w).forEach(i=>pages[p][i]=true);spots.push({n,p,s,w})};
-  for(const n of posts){const m=(n.body||'').match(META)||[],p=+m[4]-1,s=+m[5];
-    if(m[4]&&m[5]&&p>=0&&fits(pages[p]||[],s,wOf(n.body)))put1(n,p,s);else later.push(n)}
-  for(const n of later){let p=0;while(room(pages[p]||[],wOf(n.body||''))===undefined)p++;put1(n,p,room(pages[p]||[],wOf(n.body||'')))}
-  return{spots,pages,count:Math.max(1+news.filter(n=>n.title===MARK).length,pages.length)}}
+// газета: свободный холст шириной 1200; в первой строке поста {{рамка,шрифт,ширина,страница,x,y}}
+const PW=1200,WIDTH=[0,393,796,1200],MARK='__page__';
+let cur=null,pending=null,watch=null;
+const head=(m,w,page,x,y)=>`{{${m[1]||'thin'},${m[2]||'serif'},${w},${page},${x},${y}}}\n`;
+const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
+
+function arrange(){
+  const box=q('newsList'),wrap=box.parentElement;if(!box.offsetParent)return;
+  box.style.zoom=Math.max(.6,wrap.clientWidth/PW);
+  const items=[...box.children].filter(e=>e.classList.contains('post')),done=[];
+  const rect=(e,x,y)=>({x,y,w:e.offsetWidth,h:e.offsetHeight});
+  const set=(e,x,y)=>{e.style.left=x+'px';e.style.top=y+'px';done.push(rect(e,x,y))};
+  for(const e of items.filter(e=>e.dataset.x))set(e,+e.dataset.x,+e.dataset.y);
+  // посты без своих координат встают в свободное место сверху вниз
+  for(const e of items.filter(e=>!e.dataset.x)){let best=null;
+    for(let x=0;x+e.offsetWidth<=PW+1;x+=403){let y=0,o;
+      while((o=done.find(d=>x<d.x+d.w&&x+e.offsetWidth>d.x&&y<d.y+d.h&&y+e.offsetHeight>d.y)))y=o.y+o.h+10;
+      if(!best||y<best.y)best={x,y}}
+    set(e,best.x,best.y)}
+  box.style.height=Math.max(1000,...done.map(d=>d.y+d.h+(pending?600:100)))+'px'}
+addEventListener('resize',arrange);addEventListener('hashchange',()=>setTimeout(arrange));
+
+// перетаскивание за шапку поста
+function drag(node,grip,drop){
+  grip.classList.add('grip');
+  grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);
+    const box=q('newsList'),k=box.getBoundingClientRect().width/PW,r=node.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+    let moved=false;node.classList.add('lift');
+    grip.onpointermove=ev=>{const b=box.getBoundingClientRect();moved=true;
+      const x=Math.round(Math.min(Math.max(0,(ev.clientX-b.left-dx)/k),PW-node.offsetWidth)),y=Math.round(Math.max(0,(ev.clientY-b.top-dy)/k));
+      node.dataset.x=x;node.dataset.y=y;node.style.left=x+'px';node.style.top=y+'px';
+      if(y+node.offsetHeight+100>box.offsetHeight)box.style.height=y+node.offsetHeight+300+'px';
+      if(ev.clientY>innerHeight-60)scrollBy(0,18);else if(ev.clientY<90)scrollBy(0,-18)};
+    grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=grip.onpointerup=null;node.classList.remove('lift');if(moved)drop(+node.dataset.x,+node.dataset.y)}}}
+
+async function saveSpot(id,x,y){
+  const n=(await run(db.from('news').select('*'))).find(v=>v.id===id);
+  if(!n){toast('Этот пост уже удалён');return feed()}
+  const m=n.body.match(META)||[];
+  const done=await run(db.from('news').update({body:head(m,+m[3]||1,cur+1,x,y)+n.body.replace(META,'')}).eq('id',id).select());
+  if(!done.length){toast('Сервер не разрешил переместить этот пост');feed()}}
 
 async function feed(){
   const get=t=>run(db.from(t).select('*,profiles(nick,avatar,role)'));
   const [news,pics,likes,talk]=await Promise.all([get('news'),get('gallery'),run(db.from('reactions').select()),get('comments')]);
   const del=f=>btn('Удалить',async()=>{if(!confirm('Удалить?'))return;await f();load()});
   const mine=id=>likes.filter(x=>x.target===id),said=id=>talk.filter(x=>x.target===id);
-  const {spots,pages,count}=layout(news);
-  if(cur===null||cur>=count||pending)cur=count-1;
-  const used=(pages[cur]||[]).slice();
-  const skip=pending?.id||moving?.id;
-  if(skip)for(const o of spots)if(o.n.id===skip&&o.p===cur)span(o.s,o.w).forEach(i=>used[i]=false);
-  state={pages:count,used};
+  const posts=news.filter(n=>n.title!==MARK&&n.status!=='draft').sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const count=Math.max(1+news.filter(n=>n.title===MARK).length,...posts.map(n=>pageOf(n)+1));
+  if(pending)cur=Math.min(pending.page??count-1,count-1);
+  else if(cur===null||cur>=count)cur=count-1;
   const card=n=>{const a=el('article','','post'),body=dress(a,n.body||'',false);
     a.append(byline(n.profiles,n.created_at),el('h2',n.title));
     if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(body));
     if(n.status==='draft')a.prepend(el('p','ЧЕРНОВИК · видишь только ты','mid'));
     else a.append(social('news:'+n.id,mine('news:'+n.id),said('news:'+n.id)));
     const own=me&&n.author===me.id;
-    if((own&&rank()>=1)||rank()>=2){a.append(btn('Изменить',()=>{stopPick();edit(n)}));
-      if(n.status!=='draft')a.append(btn('Переместить',()=>{stopPick();q('newsForm').hidden=true;moving={id:n.id,title:n.title,w:wOf(n.body||'')};feed()}))}
+    if(rank()>=2)a.append(btn('Изменить',()=>{pending=null;edit(n)}));
     if(own||rank()>=2)a.append(del(()=>run(db.from('news').delete().eq('id',n.id))));return a};
-  const cells=spots.filter(o=>o.p===cur&&o.n.id!==skip).map(o=>place(card(o.n),o.s,o.w));
-  const taken=used.slice();
-  if(pending){const w=pending.w,s=pending.slot;
-    if(s!==null&&fits(used,s,w)){const g=el('article','','post chosen');dress(g,meta(pending.f),false);g.append(el('h2',pending.f.head.value),fmt(pending.f.body.value));cells.push(place(g,s,w));span(s,w).forEach(i=>taken[i]=true)}
-    else pending.slot=null}
-  for(let i=0;i<CELLS;i++)if(!taken[i]){
-    const w=moving?.w||pending?.w,ok=w&&fits(used,i,w);
-    const c=el('div','','slot'+(ok?' free':''));if(ok){c.append(el('span','Поставить сюда'));c.onclick=()=>{if(moving)return movePost(i);pending.slot=i;feed()}}
-    cells.push(place(c,i,1))}
+  const cells=posts.filter(n=>pageOf(n)===cur&&n.id!==pending?.id).map(n=>{
+    const a=card(n),m=(n.body||'').match(META)||[];
+    if(m[6]){a.dataset.x=m[5];a.dataset.y=m[6]}
+    if(rank()>=2&&!pending)drag(a,a.querySelector('.who'),(x,y)=>saveSpot(n.id,x,y));return a});
+  if(pending){const g=el('article','','post chosen');dress(g,meta(pending.f),false);
+    g.append(el('p','✥ Тяни меня','mid'),el('h2',pending.f.head.value),fmt(pending.f.body.value));
+    if(pending.x!==null){g.dataset.x=pending.x;g.dataset.y=pending.y}
+    drag(g,g,(x,y)=>{pending.x=x;pending.y=y;arrange()});pending.node=g;cells.push(g)}
   q('newsList').replaceChildren(...cells);
-    const nav=el('div','','turn');
+  watch?.disconnect();watch=new ResizeObserver(()=>requestAnimationFrame(arrange));cells.forEach(c=>watch.observe(c));arrange();
+
+  const nav=el('div','','turn');
   const go=(label,to)=>{const k=btn(label,()=>{cur=to;feed()});k.disabled=!!pending||to<0||to>=count;return k};
   nav.append(go('← Назад',cur-1),el('b',`Страница ${cur+1} из ${count}`),go('Вперёд →',cur+1));
-  const last=(pages[count-1]||[]),filled=last.filter(Boolean).length;
-  const full=filled>=NEED||(pending&&room(used,pending.w)===undefined);
-  if(rank()>=1&&cur===count-1&&full)nav.append(btn('Создать новую страницу',async()=>{
-    await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));cur=null;if(pending)pending.slot=null;await feed()}));
-  if(pending){
-    const pin=btn('Закрепить',pinPost);pin.disabled=pending.slot===null;
-    nav.append(el('p',pending.slot!==null?'Жми «Закрепить»':room(used,pending.w)===undefined?'Здесь нет места такой ширины. Нужна новая страница.':'Выбери место на странице'),pin,
-      btn('Вернуться к тексту',()=>{const f=pending.f;stopPick();f.hidden=false;feed()}))}
-  if(moving)nav.append(el('p',`Переносишь «${moving.title}»: нажми «Поставить сюда». Страницы можно листать.`),
-    btn('Отменить перенос',()=>{moving=null;feed()}));
+  const area=[...q('newsList').children].reduce((s,e)=>s+e.offsetWidth*e.offsetHeight,0);
+  if(rank()>=2&&cur===count-1&&area>=PW*1600*.6)nav.append(btn('Создать новую страницу',async()=>{
+    await run(db.from('news').insert({title:MARK,body:MARK,status:'published'}));cur=null;if(pending)pending.x=null;await feed()}));
+  if(pending)nav.append(el('p','Перетащи пост куда хочешь и жми «Закрепить»'),btn('Закрепить',pinPost),
+    btn('Вернуться к тексту',()=>{const f=pending.f;pending=null;f.hidden=false;feed()}));
+  else if(rank()>=2)nav.append(el('p','Чтобы переместить пост, тяни его за строку с ником'));
   q('turn').replaceChildren(nav);
 
   const extra=news.filter(n=>n.status==='draft'&&n.title!==MARK).map(card);
@@ -207,31 +228,14 @@ async function feed(){
   q('extra').replaceChildren(...extra);
   q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow',weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${cur+1} · Цена: бесценно`}
 
-function stopPick(){pending=null;moving=null}
-async function movePost(slot){
-  const m=moving;if(!m||m.busy)return;m.busy=true;
-  try{
-    const news=await run(db.from('news').select('*')),n=news.find(x=>x.id===m.id);
-    if(!n){moving=null;toast('Этот пост уже удалён');return feed()}
-    const w=wOf(n.body||'');
-    const busy=layout(news).spots.some(o=>o.p===cur&&o.n.id!==m.id&&span(o.s,o.w).some(i=>span(slot,w).includes(i)));
-    if(busy||slot%COLS+w>COLS){toast('Это место уже заняли, выбери другое');return feed()}
-    const old=n.body.match(META)||[];
-    const body=`{{${old[1]||'thin'},${old[2]||'serif'},${w},${cur+1},${slot}}}\n`+n.body.replace(META,'');
-    const done=await run(db.from('news').update({body}).eq('id',m.id).select());
-    if(!done.length)toast('Сервер не разрешил переместить этот пост');
-    moving=null;await feed();
-  }finally{m.busy=false}}
 async function pinPost(){
-  const p=pending;if(!p||p.slot===null||p.busy)return;p.busy=true;
+  const p=pending;if(!p||p.busy)return;p.busy=true;
   try{
-    const l=layout(await run(db.from('news').select('*')));
-    const busy=l.spots.some(o=>o.p===cur&&o.n.id!==p.id&&span(o.s,o.w).some(i=>span(p.slot,p.w).includes(i)));
-    if(busy){toast('Это место уже заняли, выбери другое');p.slot=null;await feed();return}
-    const f=p.f,c=f.cover.files[0];
-    const row={title:f.head.value,body:`{{${f.frame.value},${f.font.value},${f.wide.value},${cur+1},${p.slot}}}\n`+f.body.value,status:'published',cover:c?await put('media',c):(p.id&&f.dataset.cover)||null};
+    const f=p.f,c=f.cover.files[0],n=p.node;
+    const m=[0,f.frame.value,f.font.value];
+    const row={title:f.head.value,body:head(m,f.wide.value,cur+1,Math.round(n.offsetLeft),Math.round(n.offsetTop))+f.body.value,status:'published',cover:c?await put('media',c):(p.id&&f.dataset.cover)||null};
     await run(p.id?db.from('news').update(row).eq('id',p.id):db.from('news').insert(row));
-    stopPick();delete f.dataset.id;f.reset();await feed();
+    pending=null;delete f.dataset.id;f.reset();await feed();
   }finally{p.busy=false}}
 
 // паспорт
@@ -254,12 +258,16 @@ function passport(){draw();if(!me.avatar)return;const i=new Image();i.crossOrigi
 async function load(){
   if(!db){for(const i of ['status','newsList'])q(i).textContent='Сервер ещё не подключён.';return}
   user=(await db.auth.getSession()).data.session?.user||null;
-  me=user?(await db.from('profiles').select().eq('id',user.id).maybeSingle()).data:null;
+  me=null;
+  if(user){const{data,error}=await db.from('profiles').select().eq('id',user.id).maybeSingle();
+    // при сбое связи не предлагаем регистрироваться заново
+    if(error){toast(explainError(error));return}
+    me=data}
   q('status').textContent=me?'':user?'Придумай ник и пароль':'Ты не вошёл';
   q('login').hidden=!!user;q('reg').hidden=!user||!!me;q('out').hidden=!user;q('pasp').hidden=!me;
   if(me)passport();
   q('roles').hidden=rank()<3;
-  q('newUpload').hidden=!me;q('newNews').hidden=rank()<1;
+  q('newUpload').hidden=!me;q('newNews').hidden=rank()<2;
   [...q('role').options].forEach(o=>o.hidden=o.disabled=+o.value>=rank());
   feed();applications();
   if(user&&!me)location.hash='account'}
@@ -297,7 +305,12 @@ const on=(id,f)=>q(id).onsubmit=async e=>{
   }
 };
 for(const[b,f]of[['newNews','newsForm'],['newUpload','upload']])q(b).onclick=()=>q(f).hidden=!q(f).hidden;
-q('google').onclick=()=>db&&db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+q('google').onclick=async()=>{if(!db)return toast('Сервис авторизации не подключён.');
+  const{error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+  if(error)toast(explainError(error))};
+// если Google вернул ошибку, показываем её
+const back=new URLSearchParams(location.search||location.hash.slice(1));
+if(back.get('error_description'))toast('Вход не удался: '+back.get('error_description'));
 q('out').onclick=async()=>{await db.auth.signOut();load()};
 q('dl').onclick=()=>{const a=document.createElement('a');a.download='passport.png';a.href=cv.toDataURL();a.click()};
 q('avaFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;
@@ -307,7 +320,9 @@ on('reg',async f=>{
   const nick=f.nick.value.trim();
   if(!nick){toast('Введи ник.');f.nick.focus();throw new Error('Пустой ник')}
   if(!f.password.value){toast('Введи пароль.');f.password.focus();throw new Error('Пустой пароль')}
-  await run(db.auth.updateUser({password:f.password.value}));
+  // same_password: пароль уже сохранён с прошлой попытки (например, ник был занят)
+  const{error}=await db.auth.updateUser({password:f.password.value});
+  if(error&&error.code!=='same_password'&&!/should be different/i.test(error.message))throw error;
   await run(db.rpc('claim_nick',{n:nick}));
   toast('Регистрация завершена! Профиль создан.');
 });
@@ -317,22 +332,31 @@ q('newsForm').onsubmit=async e=>{e.preventDefault();if(!db)return;const f=e.targ
   if(e.submitter?.value==='draft'){const c=f.cover.files[0];
     const row={title:f.head.value,body:meta(f)+f.body.value,status:'draft',cover:c?await put('media',c):(id&&f.dataset.cover)||null};
     await run(id?db.from('news').update(row).eq('id',id):db.from('news').insert(row));delete f.dataset.id;f.reset();f.hidden=true;return load()}
-  pending={f,id,w:+f.wide.value,slot:null};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
+  const old=id&&f.dataset.x;
+  pending={f,id,x:old?+f.dataset.x:null,y:old?+f.dataset.y:null,page:id&&f.dataset.page?+f.dataset.page-1:null};f.hidden=true;cur=null;await feed();q('turn').scrollIntoView()};
 q('newsList').before(el('div'));q('newsList').previousSibling.id='turn';
 q('newsList').closest('.paper').after(el('div'));q('newsList').closest('.paper').nextSibling.id='extra';q('extra').className='paper';
-q('cancel').addEventListener('click',()=>{stopPick();if(db)feed()});
-q('newNews').addEventListener('click',()=>{if(pending||moving){stopPick();feed()}});
+q('cancel').addEventListener('click',()=>{pending=null;if(db)feed()});
+q('newNews').addEventListener('click',()=>{if(pending){pending=null;feed()}});
 document.head.append(el('style',`
-#news .paper:not(#extra):not(.preview){min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
-#newsList{flex:1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(20vh,auto));grid-auto-rows:auto;gap:10px;align-items:stretch}
-#newsList .post{max-height:520px;overflow:auto}
-.slot{border:1px dashed #7a623855;display:flex;align-items:center;justify-content:center}
-.slot.free{border:3px dashed #a40507;cursor:pointer;font-weight:700}.slot.free:hover{background:#a4050722}
-.paper .post.chosen{outline:4px solid #a40507}
+body:has(#news.on){background:#e8cf97;padding-bottom:0}
+body:has(#news.on) #bg{display:none}
+#news section{max-width:none;padding:0;background:#e8cf97}#news section>p{margin:0;padding:6px;background:#e8cf97}
+#news .paper{margin:0;padding:10px 6px;box-shadow:none;overflow-x:auto}
+#news .paper:not(#extra):not(.preview){min-height:100vh}
+#news section>form{background:#0b0b0c;padding:14px;margin:0}
+#newsList{display:block;position:relative;width:1200px;margin:0 auto}
+#newsList .post{position:absolute;box-sizing:border-box;width:393px}
+#newsList .post:not(.f-dark){background:#f2dfb0}#newsList .f-dark{background:#21170b}#newsList .post.w-2{width:796px}#newsList .post.w-3{width:1200px}
+.paper .cover{height:auto!important;max-height:none!important;object-fit:contain!important}
+.grip{cursor:grab;touch-action:none;user-select:none}
+#newsList .lift{z-index:5;box-shadow:0 8px 24px #0008;background:#f4e2b5}
+#newsList .f-dark.lift{background:#21170b}
+.paper .post.chosen{outline:4px solid #a40507;background:#f4e2b5;z-index:4}
+.paper .post.chosen.f-dark{background:#21170b}
 .turn{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin:10px 0}
 .turn p{width:100%;text-align:center;margin:0}.turn .btn{color:#fff}.turn .btn:disabled{opacity:.35;cursor:default}
 #extra{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}#extra:empty{display:none}
-@media(max-width:760px){#newsList{grid-template-columns:1fr;grid-template-rows:none}#newsList>*{grid-column:1!important;grid-row:auto!important;min-height:70px}}
 `));
 on('apply',f=>run(db.from('applications').insert({role:+f.role.value,reason:f.reason.value.trim()})));
 q('cancel').onclick=()=>{const f=q('newsForm');delete f.dataset.id;f.reset();f.hidden=true};
