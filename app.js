@@ -13,7 +13,7 @@ function holiday(now){const t=new Date(now.getFullYear(),now.getMonth(),now.getD
   const left=Math.round((d-t)/864e5);return left?`${n}: через ${left} дн.`:`Сегодня ${n}! 🎉`}
 function tick(){const d=new Date(),days=Math.max(0,Math.ceil((new Date(2039,0,1)-d)/864e5));
   q('clock').textContent=d.toLocaleTimeString('ru-RU')+' | '+holiday(d);
-  q('count').textContent=`Сегодня ${d.toLocaleDateString('ru-RU')}. Дней до основания Проксигорска: ${days}`}
+  q('count').textContent=`Сегодня ${d.toLocaleDateString('ru-RU')}. Дней до основания Proxystrovie: ${days}`}
 tick();setInterval(tick,1000);
 
 async function netFetch(url,o={}){const read=!o.method||o.method==='GET';
@@ -138,7 +138,7 @@ async function applications(){
 
 // газета: свободный холст шириной 1200; в первой строке поста {{рамка,шрифт,ширина,страница,x,y}}
 const PW=1200,WIDTH=[0,393,796,1200],MARK='__page__',PAGE=2400;
-let cur=null,pending=null,watch=null;
+let cur=null,pending=null,watch=null,turned=false;
 const head=(m,w,page,x,y)=>`{{${m[1]||'thin'},${m[2]||'serif'},${w},${page},${x},${y}}}\n`;
 const pageOf=n=>{const m=(n.body||'').match(META)||[];return m[4]?+m[4]-1:0};
 
@@ -208,7 +208,7 @@ async function turnTo(to){
   try{
     paper.scrollIntoView({behavior:'instant'});
     if(!still){old=sheet(paper);paper.parentElement.append(old)}
-    cur=to;await feed();
+    cur=to;turned=true;await feed();
     if(still)return;
     await new Promise(r=>setTimeout(r,120));
     if(forward)await curl(old,0,1);
@@ -230,7 +230,8 @@ async function feed(){
   const posts=news.filter(n=>n.title!==MARK&&n.status!=='draft').sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
   const count=Math.max(1+news.filter(n=>n.title===MARK).length,...posts.map(n=>pageOf(n)+1));
   if(pending)cur=Math.min(pending.page??count-1,count-1);
-  else if(cur===null||cur>=count)cur=count-1;
+  else if(!turned||cur===null||cur>=count)cur=count-1;
+  if(pending)turned=true;
   const card=n=>{const a=el('article','','post'),body=dress(a,n.body||'',false);
     a.append(byline(n.profiles,n.created_at),el('h2',n.title));
     if(n.cover)a.append(img(pub(n.cover),'cover'));a.append(fmt(body));
@@ -281,7 +282,7 @@ async function feed(){
       a.append(del(async()=>{await run(db.storage.from('gallery').remove([n.path]));await run(db.from('gallery').delete().eq('id',n.id))}))}
     a.append(social('gallery:'+n.id,mine('gallery:'+n.id),said('gallery:'+n.id)));extra.push(a)}
   q('extra').replaceChildren(...extra);
-  q('issue').textContent=`Проксигорск, ${new Date().toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow',weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${cur+1} · Цена: бесценно`}
+  q('issue').textContent=`Proxystrovie, ${new Date().toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow',weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Выпуск № ${cur+1} · Цена: бесценно`}
 
 async function pinPost(){
   const p=pending;if(!p||p.busy)return;arrange();if(p.full)return toast('Нет места на этой газете.');p.busy=true;
@@ -515,3 +516,6 @@ q('newNews').before(q('bottom'));
 // крупнее текст в газете, чтобы легче читалось
 document.head.append(el('style',`#newsList .post .text{font-size:18px;line-height:1.45;text-align:left}#newsList .post h2{font-size:28px}#newsList .post.w-2 h2{font-size:34px}#newsList .post.w-3 h2{font-size:42px}
 #newsList .post .who{font-size:15px}#newsList .post .text .banner{font-size:28px}#newsList .post .text h3{font-size:22px}`));
+
+// при каждом заходе в газету открывается самая новая
+addEventListener('hashchange',()=>{if(location.hash==='#news'){turned=false;if(db&&!pending)feed()}});
